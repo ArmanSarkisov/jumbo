@@ -59,7 +59,7 @@ This runs both `@jumbo/stores-subgraph` (`:4000`) and `@jumbo/web` (`:3000`) in 
 | **Should** | Unit tests for parsing & filtering | Vitest unit + GraphQL integration suite covering data sanitization, opening-hours edge cases, search/filtering, autocomplete, pagination, and Federation resolvers |
 | **Could** | Interactive map view | Lazy-loaded client-only Leaflet map with marker clustering, custom Jumbo pins, popups, and zero API keys required |
 | **Could** | Extra JSON data (facilities & commerce) | Highlight chips on cards + native accessible detail dialog with 7-day opening hours table, all 14 facility attributes, and commerce channels |
-| **Could** | Internationalization & localization | `@nuxtjs/i18n` with **English (`en`)** default and instant **Dutch (`nl`)** switcher (including localized relative opening times) |
+| **Could** | Internationalization & localization | `@nuxtjs/i18n` (`strategy: 'prefix'`) with explicit URL locales (`/en-NL` default, `/nl-NL` Dutch) preserving query filters on switch |
 | **Could** | Error & loading states | Skeleton cards, empty state with filter reset, and alert banner with Retry action |
 | **Could** | Automated E2E tests | Playwright suite testing pagination, closed next-opening status, EN/NL switching, keyboard autocomplete, detail dialog, map, error recovery, and Axe WCAG 2.1 AA |
 | **Bonus 1** | Federated GraphQL server | Standalone Node `@apollo/subgraph` + `graphql-yoga` Federation v2 subgraph (`@key(fields: "storeId")`, `_service { sdl }`, `_entities`) consumed via thin Nuxt BFF proxy `/api/graphql` |

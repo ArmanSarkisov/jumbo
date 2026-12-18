@@ -1,19 +1,16 @@
 <script setup lang="ts">
 import { Globe, MapPin } from 'lucide-vue-next'
 
-const { locale, locales, setLocale, t } = useI18n()
+const { locale, locales, t } = useI18n()
+const localePath = useLocalePath()
+const switchLocalePath = useSwitchLocalePath()
 
 const availableLocales = computed(() =>
   locales.value.map((item) => ({
     code: item.code,
-    name: item.name ?? item.code.toUpperCase(),
+    name: item.name ?? item.code,
   })),
 )
-
-async function switchLocale(code: string) {
-  if (code === locale.value) return
-  await setLocale(code as 'en' | 'nl')
-}
 </script>
 
 <template>
@@ -28,7 +25,7 @@ async function switchLocale(code: string) {
     <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
       <div class="flex items-center gap-3">
         <NuxtLink
-          to="/"
+          :to="localePath('/')"
           class="group flex items-center gap-2.5 rounded-lg py-0.5 text-[#1A1A1A] no-underline"
         >
           <span
@@ -55,22 +52,21 @@ async function switchLocale(code: string) {
           class="inline-flex items-center rounded-full border border-[#1A1A1A]/20 bg-white/90 p-0.5 shadow-2xs"
         >
           <Globe class="ml-2 mr-1 h-4 w-4 text-[#1A1A1A]/70" aria-hidden="true" />
-          <button
+          <NuxtLink
             v-for="loc in availableLocales"
             :key="loc.code"
-            type="button"
-            :aria-pressed="locale === loc.code"
+            :to="switchLocalePath(loc.code)"
+            :aria-current="locale === loc.code ? 'true' : undefined"
             :lang="loc.code"
-            class="min-h-8 min-w-10 cursor-pointer rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide transition-colors"
+            class="inline-flex min-h-8 items-center justify-center rounded-full px-3 py-1 text-xs font-bold tracking-wide no-underline transition-colors"
             :class="
               locale === loc.code
                 ? 'bg-[#1A1A1A] text-[#FDC513]'
                 : 'text-[#1A1A1A] hover:bg-[#FDC513]/30'
             "
-            @click="switchLocale(loc.code)"
           >
             {{ loc.code }}
-          </button>
+          </NuxtLink>
         </div>
       </nav>
     </div>

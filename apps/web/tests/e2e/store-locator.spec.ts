@@ -1,12 +1,20 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function gotoHydrated(page: Page, url: string) {
+  await page.goto(url, { waitUntil: 'networkidle' })
+}
 
 test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
   test('renders paginated overview of all 806 stores with required fields and navigates pages', async ({
     page,
   }) => {
+    // Root "/" redirects to default locale prefix "/en-NL"
+    await gotoHydrated(page, '/')
+    await expect(page).toHaveURL(/\/en-NL$/)
+
     // Monday 2026-01-12 12:00 CET (11:00 UTC) -> stores open
-    await page.goto('/?at=2026-01-12T11:00:00Z')
+    await gotoHydrated(page, '/en-NL?at=2026-01-12T11:00:00Z')
 
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'Find a Jumbo store near you',
@@ -25,25 +33,27 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
     )
     await expect(firstCard.getByText('Open now')).toBeVisible()
 
-    // Navigate to page 2
+    // Navigate to page 2 while preserving /en-NL prefix
     await page.getByRole('button', { name: 'Next' }).click()
-    await expect(page).toHaveURL(/page=2/)
+    await expect(page).toHaveURL(/\/en-NL\?.*page=2/)
     await expect(page.getByText('Showing 13–24 of 806 stores')).toBeVisible()
   })
 
-  test('displays next opening time when closed and translates cleanly between EN and NL', async ({
+  test('displays next opening time when closed and switches URL-prefixed locales (en-NL ↔ nl-NL)', async ({
     page,
   }) => {
     // Monday 2026-01-12 22:30 CET (21:30 UTC) -> stores closed, opening tomorrow
-    await page.goto('/?q=3126&at=2026-01-12T21:30:00Z')
+    await gotoHydrated(page, '/en-NL?q=3126&at=2026-01-12T21:30:00Z')
 
     const storeCard = page.locator('article[data-store-id="3126"]')
     await expect(storeCard).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en-NL')
     await expect(storeCard.getByText('Closed')).toBeVisible()
     await expect(storeCard.getByText('Opens Tomorrow at 08:00')).toBeVisible()
 
-    // Switch locale to Dutch (NL)
-    await page.getByRole('button', { name: 'nl', exact: true }).click()
+    // Switch locale to Dutch (nl-NL) via header link -> URL updates to /nl-NL while preserving query
+    await page.getByRole('link', { name: 'nl-NL', exact: true }).click()
+    await expect(page).toHaveURL(/\/nl-NL\?.*q=3126/)
     await expect(page.locator('html')).toHaveAttribute('lang', 'nl-NL')
     await expect(storeCard.getByText('Gesloten')).toBeVisible()
     await expect(storeCard.getByText('Opent Morgen om 08:00')).toBeVisible()
@@ -52,7 +62,7 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
   test('supports search autocomplete with keyboard selection and filter reset', async ({
     page,
   }) => {
-    await page.goto('/?at=2026-01-12T11:00:00Z')
+    await gotoHydrated(page, '/en-NL?at=2026-01-12T11:00:00Z')
 
     const searchInput = page.getByRole('combobox', { name: /Search stores/i })
     await searchInput.fill('Eindh')
@@ -66,7 +76,7 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
     await searchInput.press('ArrowUp')
     await searchInput.press('Enter')
 
-    await expect(page).toHaveURL(/city=Eindhoven/)
+    await expect(page).toHaveURL(/\/en-NL\?.*city=Eindhoven/)
     await expect(page.getByText('Showing 1–12 of 14 stores')).toBeVisible()
 
     // Reset filters returns all 806 stores
@@ -77,7 +87,7 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
   test('opens accessible native store detail dialog with weekly hours, facilities, and commerce', async ({
     page,
   }) => {
-    await page.goto('/?q=3126&at=2026-01-12T11:00:00Z')
+    await gotoHydrated(page, '/en-NL?q=3126&at=2026-01-12T11:00:00Z')
 
     await page
       .getByRole('button', { name: /Details Jumbo Eindhoven Nederlandplein/i })
@@ -98,7 +108,7 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
   })
 
   test('renders interactive Leaflet map view cleanly', async ({ page }) => {
-    await page.goto('/?city=Eindhoven&view=map&at=2026-01-12T11:00:00Z')
+    await gotoHydrated(page, '/en-NL?city=Eindhoven&view=map&at=2026-01-12T11:00:00Z')
 
     const mapRegion = page.getByRole('region', { name: /Interactive map/i })
     await expect(mapRegion).toBeVisible()
@@ -109,7 +119,7 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
   test('displays error state and recovers cleanly on retry when GraphQL fails', async ({
     page,
   }) => {
-    await page.goto('/?at=2026-01-12T11:00:00Z')
+    await gotoHydrated(page, '/en-NL?at=2026-01-12T11:00:00Z')
     await expect(page.locator('article[data-store-id]').first()).toBeVisible()
 
     let shouldFail = true
@@ -140,7 +150,7 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
   test('passes automated WCAG 2.1 AA accessibility checks on main view and detail modal', async ({
     page,
   }) => {
-    await page.goto('/?view=list&at=2026-01-12T11:00:00Z')
+    await gotoHydrated(page, '/en-NL?view=list&at=2026-01-12T11:00:00Z')
     await expect(page.locator('article[data-store-id]').first()).toBeVisible()
 
     const mainAudit = await new AxeBuilder({ page })

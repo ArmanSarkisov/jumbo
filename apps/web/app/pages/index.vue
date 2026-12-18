@@ -63,7 +63,7 @@ const mapPinsQueryKey = computed(() =>
   }),
 )
 
-const { data: mapPinsPayload, refresh: refreshMapPins } = await useAsyncData(
+const { data: mapPinsPayload, refresh: refreshMapPins } = useAsyncData(
   () => `pins:${mapPinsQueryKey.value}`,
   async (): Promise<GetStoreMapPinsQuery> => {
     if (!showMap.value) {
@@ -75,6 +75,8 @@ const { data: mapPinsPayload, refresh: refreshMapPins } = await useAsyncData(
     })
   },
   {
+    server: false,
+    lazy: true,
     watch: [mapPinsQueryKey, showMap],
   },
 )

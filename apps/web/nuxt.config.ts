@@ -25,21 +25,21 @@ export default defineNuxtConfig({
   },
 
   i18n: {
-    strategy: 'no_prefix',
-    defaultLocale: 'en',
+    strategy: 'prefix',
+    defaultLocale: 'en-NL',
     detectBrowserLanguage: false,
     langDir: 'locales',
     locales: [
       {
-        code: 'en',
-        language: 'en-GB',
-        name: 'English',
+        code: 'en-NL',
+        language: 'en-NL',
+        name: 'English (NL)',
         file: 'en.json',
       },
       {
-        code: 'nl',
+        code: 'nl-NL',
         language: 'nl-NL',
-        name: 'Nederlands',
+        name: 'Nederlands (NL)',
         file: 'nl.json',
       },
     ],

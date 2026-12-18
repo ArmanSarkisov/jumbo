@@ -3,7 +3,7 @@ const { locale, t } = useI18n()
 
 useHead(() => ({
   htmlAttrs: {
-    lang: locale.value === 'nl' ? 'nl-NL' : 'en-GB',
+    lang: locale.value,
   },
   title: t('meta.title'),
   meta: [
