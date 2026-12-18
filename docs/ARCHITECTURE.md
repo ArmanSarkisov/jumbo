@@ -1,0 +1,118 @@
+# Architecture Options & Trade-Offs Report — Jumbo Store Locator
+
+This document records the architectural decisions made for the Jumbo Store Locator, the alternative approaches considered, their trade-offs, and how the design scales to a production Jumbo Tech Campus environment.
+
+---
+
+## 1. Executive Summary of Chosen Architecture
+
+| Area | Chosen Approach | Primary Reason |
+|---|---|---|
+| **API / Backend (Bonus 1)** | Standalone Node + TypeScript **Apollo Federation v2 Subgraph** (`apps/stores-subgraph`) consumed through a thin Nuxt BFF proxy (`/api/graphql`) | True contract boundary mirroring Jumbo's Federated GraphQL stack; avoids shipping the 1.94 MB JSON to the browser; eliminates CORS and Docker DNS issues. |
+| **Containerization (Must)** | Per-service multi-stage `Dockerfile`s + `docker-compose.yml`, **plus** a convenience root `Dockerfile` | Standard 2-container isolation via `docker compose up`, while also working out of the box if an interviewer literally runs `docker build . && docker run -p 3000:3000`. |
+| **Frontend Framework (Must)** | **Nuxt 4** + **TypeScript (strict)** | Latest stable Nuxt with clean `app/` / `server/` TS separation, native SSR, and `useAsyncData` hydration. |
+| **GraphQL Client & Typing** | **GraphQL Code Generator** (`TypedDocumentString`) + Nuxt `useAsyncData` / `$fetch` | End-to-end compile-time safety from SDL → resolvers → Vue components with ~0 KB runtime overhead. |
+| **Styling & Accessibility** | **Tailwind CSS v4** + Jumbo design tokens + **Reka UI** (Combobox) + native `<dialog>` | Exact Jumbo.com brand aesthetic with WCAG 2.1 AA keyboard/ARIA behavior and zero manual focus-trap hacks. |
+| **Map Visualization (Could)** | **Leaflet** + OpenStreetMap tiles + marker clustering (lazy-loaded client-only) | Zero API keys or billing required (instant Docker/local UX), lightweight, and deterministic in headless Playwright CI. |
+| **Package Manager** | **`pnpm`** (workspace monorepo + Corepack) | Strict dependency isolation (no phantom deps), built-in workspace & `pnpm deploy` for lean Docker layers, fast CI caching. |
+| **Time & Opening Hours** | Server-side calculation in `Europe/Amsterdam` returning structured `OpeningStatus` + client-side `@nuxtjs/i18n` localization (`en` default, `nl` toggle) | Immune to viewer/CI browser timezone differences, handles CET/CEST DST cleanly, and keeps domain logic decoupled from translation strings. |
+| **CI/CD (Bonus 2)** | **GitHub Actions CI** (codegen check, lint, typecheck, Vitest + coverage, build, Playwright E2E + Axe a11y, Docker build); CD target pluggable | High confidence on every commit; CD target (GHCR / Render / Fly.io / Vercel) kept modular. |
+
+---
+
+## 2. Detailed Options & Trade-Offs Analysis
+
+### ADR-01: GraphQL Topology (Federated Backend vs. Embedded vs. Client-Only)
+
+| Option | How It Works | Pros | Cons | When to Choose |
+|---|---|---|---|---|
+| **A. Standalone Node Federation v2 Subgraph + Nuxt BFF Proxy** *(Chosen)* | `apps/stores-subgraph` runs GraphQL Yoga + `@apollo/subgraph` (`@key(fields: "storeId")`, `_service { sdl }`, `_entities`) on `:4000`. `apps/web` owns no JSON data and proxies `/api/graphql` → subgraph. | True backend/frontend contract boundary; directly mirrors Jumbo's Federated GraphQL architecture; subgraph drops straight behind an Apollo Router; zero CORS issues via BFF proxy. | Two runtimes to orchestrate in Docker/deployment; tiny internal HTTP hop (~1–2 ms). | Best balance of real-world architecture and clean interview narrative. |
+| **B. Full Multi-Subgraph + Apollo Router (`subgraph-1` + `subgraph-2` + `router` + `web`)** | Split store metadata and opening hours into two separate Node subgraphs composed by Apollo Router / Gateway. | Literally demonstrates live supergraph query planning across multiple subgraphs. | Artificial split of a single JSON file; 3–4 containers; high boilerplate & cognitive overhead for an 8-hour assessment. | When explicitly building a distributed multi-domain backend demo. |
+| **C. Embedded GraphQL Subgraph inside Nuxt Nitro (`/api/graphql`)** | Single Nuxt app hosts GraphQL Yoga + `@apollo/subgraph` in `server/api/graphql.ts`. | Single process, single `Dockerfile`, trivial single-host PaaS deploy (Vercel/Cloudflare/Netlify). | Couples data service lifecycle with the frontend process; blurs backend ownership boundary. | Best when single-container serverless deployment simplicity is top priority. |
+| **D. REST API in Nuxt Nitro (`/api/stores`)** | Plain JSON REST endpoints in Nitro without GraphQL. | Minimal dependencies; fast to scaffold. | Misses Bonus Challenge 1 (Federated GraphQL); less flexible projections (e.g. lightweight map pins vs. full store details). | If GraphQL bonus is out of scope. |
+| **E. Load JSON directly in browser (SPA / static bundle)** | Import `jumbo-store-data.json` on the client and filter in memory. | Zero backend infrastructure; works on GitHub Pages. | Ships **1.94 MB** raw JSON to every client (hurts LCP/TTI/mobile bandwidth); does not scale past a few thousand stores. | Never recommended when scalability and performance are evaluated. |
+
+---
+
+### ADR-02: Docker Strategy (`docker-compose.yml` vs. Single Root `Dockerfile`)
+
+| Option | Description | Pros | Cons |
+|---|---|---|---|
+| **A. Per-service `Dockerfile`s + `docker-compose.yml` + Convenience Root `Dockerfile`** *(Chosen)* | Each service has a lean single-process multi-stage `Dockerfile` orchestrated via `docker compose up --build`. A root `Dockerfile` also runs both processes with clean `SIGTERM` forwarding. | Works regardless of whether an interviewer runs `docker compose up` OR literally runs `docker build . && docker run -p 3000:3000`. | Root convenience container runs 2 Node processes (explicitly documented as assessment convenience, not production Kubernetes practice). |
+| **B. `docker-compose.yml` only (2 Dockerfiles)** | Pure single-process-per-container Docker best practice. | Strict container hygiene. | Fails if a reviewer runs `docker build .` at repo root. |
+| **C. Single `Dockerfile` only (requires Embedded Nitro)** | One image, one process. | Zero orchestration friction. | Forces sacrificing standalone GraphQL process isolation. |
+
+---
+
+### ADR-03: GraphQL Client Layer & End-to-End Type Safety
+
+| Option | Bundle Impact | SSR Hydration | Pros | Cons |
+|---|---|---|---|---|
+| **A. GraphQL Codegen (`TypedDocumentString`) + Nuxt `useAsyncData` / `$fetch`** *(Chosen)* | ~0 KB runtime | Native Nuxt SSR | 100% compile-time type safety from `.graphql` SDL to Vue templates; automatic SSR payload transfer & deduplication; trivial to debug. | No normalized client-side entity cache or optimistic mutations (unneeded for a read-only store locator). |
+| **B. `@apollo/client` (`@nuxtjs/apollo`)** | ~40 KB gzip | Requires SSR cache serialization glue | Industry-standard normalized cache, reactive variables, rich DevTools. | Heavy bundle for read-only catalog; Nuxt 4 SSR integration friction. |
+| **C. `@urql/vue`** | ~12 KB gzip | Good with `ssrExchange` | Clean exchange pipeline; lighter than Apollo. | Duplicates Nuxt's built-in `useAsyncData` caching and adds extra abstraction. |
+
+---
+
+### ADR-04: Styling, Component Primitives & Accessibility
+
+| Option | Visual Fidelity to Jumbo.com | Accessibility Effort | Pros | Cons |
+|---|---|---|---|---|
+| **A. Tailwind CSS v4 + Custom Jumbo Tokens + Reka UI + Native `<dialog>`** *(Chosen)* | **Exact** | Built-in WCAG AA primitives | Full control over Jumbo yellow (`#FDC513`), dark charcoal contrast (`#1A1A1A`), typography, and cards; Reka UI handles ARIA Combobox cleanly; native `<dialog>` provides top-layer focus containment without manual focus traps. | Requires authoring custom styled wrappers around headless primitives. |
+| **B. Nuxt UI** | High (with theme overrides) | Built-in (uses Reka UI under the hood) | Fastest initial scaffolding. | Risk of looking like a generic Nuxt starter template unless heavily customized. |
+| **C. Scoped CSS / SCSS + Custom ARIA** | **Exact** | High (manual ARIA state machines) | Zero CSS framework dependencies. | Hand-rolling combobox keyboard/screen-reader edge cases is error-prone under time constraints. |
+
+---
+
+### ADR-05: Map Library Selection
+
+| Option | API Key Needed? | Bundle & CI Reliability | Pros | Cons |
+|---|---|---|---|---|
+| **A. Leaflet + OpenStreetMap Tiles + Clustering** *(Chosen)* | **No** | Small, DOM/Canvas (no WebGL) | Works immediately in Docker & Playwright headless CI with zero secrets; crisp custom Jumbo SVG pins and smooth clustering for 790 valid coordinates. | Raster tiles (clean, widely supported, zero WebGL overhead). |
+| **B. MapLibre GL JS + OpenFreeMap** | No | Larger, requires WebGL | 60 fps WebGL vector tiles, tilt/rotate, native GeoJSON clustering. | Headless CI without GPU can render blank or flake without SwiftShader flags. |
+| **C. Google Maps / Mapbox GL** | **Yes (billing)** | Medium | Polished familiarity & Street View / Places. | Breaks out-of-the-box when interviewers clone and run the repo without provisioning keys. |
+
+---
+
+### ADR-06: Package Manager (`pnpm` vs. `npm` vs. `yarn`)
+
+| Criterion | `pnpm` *(Chosen)* | `npm` | `yarn` (Berry) |
+|---|---|---|---|
+| **Dependency strictness** | **Strict symlinked store** — eliminates phantom dependencies that break CI/Docker builds. | Flat hoisting allows accidental undeclared imports. | Strict with PnP, but PnP causes compatibility friction with some Nuxt/Vite plugins. |
+| **Monorepo ergonomics** | Native `pnpm-workspace.yaml` + `workspace:*` + `pnpm deploy` (pruned production artifacts for Docker). | Basic workspaces; lacks `pnpm deploy` pruning. | Strong workspaces, heavier config surface. |
+| **CI & Docker speed** | Content-addressable store + fast lockfile installs + `allowBuilds` supply-chain guard. | Slower installs and larger `node_modules`. | Fast with zero-installs, bloats Git repo if cached in VCS. |
+| **Interviewer DX** | `"packageManager": "pnpm@12.30.1"` auto-handled by Node Corepack locally, transparent inside Docker. | Pre-installed with Node. | Requires Corepack enable. |
+
+---
+
+### ADR-07: Data Quality, Opening Hours Timezone & Dirty-Record Policy
+
+Inspecting `jumbo-store-data.json` (806 stores) revealed real production-like inconsistencies:
+
+1. **Swapped coordinates (3 stores: `3154`, `3725`, `3629`):** Latitude (`~4.8`) and longitude (`~52.2`) are reversed.
+   - *Chosen:* Auto-detect & normalize swapped Dutch coordinates (`countryCode === 'NL'`, `3 <= lat <= 7.5` and `50.5 <= lng <= 53.7`) in the domain parser, flagging `wasNormalized: true`, and verify with unit tests.
+   - *Alternative:* Drop coordinates or leave raw (places 3 Dutch stores in the Indian Ocean).
+2. **Zero coordinates (16 stores, e.g. `0042-TEST`, `RFAO`):** `latitude: 0, longitude: 0`.
+   - *Chosen:* Normalize to `coordinates: null` so they remain browsable in the paginated list (*"all stores"* requirement) while being safely excluded from map markers and `fitBounds`.
+   - *Alternative:* Filter test records out by default (conflicts with *"all stores from the provided JSON document"*).
+3. **Opening hours timezones (`+01:00` on 803 stores vs. `Z` on 3 stores) & incomplete hours (`3071` has only `closesAt: "00:01+01:00"`, 12 stores have `{}` on all days):**
+   - *Chosen:* Evaluate all NL store wall-clock times (`HH:MM`) in **`Europe/Amsterdam`** (CET/CEST DST-aware, injectable `now` clock for deterministic tests) and cap the next-opening search at 7 days to return `hasOpeningHours: false` with zero risk of infinite loops.
+   - *Alternative:* Strictly parse raw ISO offsets (`+01:00`/`Z`) — shifts Dutch stores by +1 hour during summer CEST and shifts the 3 `Z` stores incorrectly.
+
+---
+
+### ADR-08: Future Deployment (CD) & Production Scaling Path
+
+When enabling the CD stage in GitHub Actions later, three clean options exist:
+
+| CD Target | Effort | Pros | Cons |
+|---|---|---|---|
+| **A. GitHub Container Registry (GHCR)** | Lowest (zero external secrets; uses `GITHUB_TOKEN`) | Publishes versioned Docker images on every merge to `main`; 100% self-contained in GitHub. | Does not provide a live hosted URL by itself. |
+| **B. Managed Multi-Service PaaS (Render / Fly.io / Railway)** | Low (1 API token secret) | Deploys both `stores-subgraph` and `web` containers with live HTTPS URLs. | Requires an external account. |
+| **C. Single-Host Serverless (Vercel / Cloudflare)** | Low (if switching to Embedded Nitro adapter) | Global edge CDN + instant PR previews. | Requires deploying the subgraph separately or embedding it into Nitro. |
+
+#### Scaling to 100,000+ Stores in Production
+- Replace the in-memory JSON index in `apps/stores-subgraph` with **PostgreSQL + PostGIS** (spatial bounding-box queries for map viewports) and **OpenSearch / Meilisearch** for typo-tolerant autocomplete.
+- Compose `apps/stores-subgraph` behind **Apollo Router** with persisted queries (APQ), `@cacheControl` response caching, and dedicated sibling subgraphs (e.g. Holiday Hours, Live Queue/Inventory).
+- Migrate from offset pagination (`page`/`pageSize`) to **Relay cursor-based pagination** (`after`/`first`) for large mutable datasets.
+- Cache static store detail views at the CDN edge while hydrating live open/closed indicators on the client.

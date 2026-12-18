@@ -1,0 +1,35 @@
+{
+  "name": "jumbo-store-locator",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @jumbo/stores-subgraph --filter @jumbo/web dev",
+    "dev:subgraph": "pnpm --filter @jumbo/stores-subgraph dev",
+    "dev:web": "pnpm --filter @jumbo/web dev",
+    "build": "pnpm --filter @jumbo/stores-subgraph build && pnpm --filter @jumbo/web build",
+    "codegen": "graphql-codegen --config codegen.ts",
+    "typecheck": "pnpm --filter @jumbo/stores-subgraph typecheck && pnpm --filter @jumbo/web typecheck",
+    "lint": "eslint .",
+    "test": "pnpm --filter @jumbo/stores-subgraph test && pnpm --filter @jumbo/web test:unit",
+    "test:coverage": "pnpm --filter @jumbo/stores-subgraph test:coverage && pnpm --filter @jumbo/web test:unit",
+    "test:e2e": "pnpm --filter @jumbo/web test:e2e"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "@graphql-codegen/cli": "^5.0.5",
+    "@graphql-codegen/client-preset": "^4.7.0",
+    "@graphql-codegen/typescript": "^4.1.6",
+    "@graphql-codegen/typescript-resolvers": "^4.5.0",
+    "eslint": "^9.22.0",
+    "eslint-plugin-vue": "^10.0.0",
+    "globals": "^16.0.0",
+    "graphql": "^16.10.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1",
+    "vue-eslint-parser": "^10.1.1"
+  }
+}

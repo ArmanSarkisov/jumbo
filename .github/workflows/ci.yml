@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Codegen, Lint & Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify GraphQL codegen is up to date
+        run: |
+          pnpm codegen
+          git diff --exit-code apps/stores-subgraph/src/graphql/generated apps/web/app/graphql/generated
+
+      - name: Lint workspace
+        run: pnpm lint
+
+      - name: Typecheck workspace
+        run: pnpm typecheck
+
+  unit-tests:
+    name: Unit & Subgraph Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run unit & GraphQL integration tests with coverage
+        run: pnpm test:coverage
+
+  e2e-and-a11y:
+    name: Build, Playwright E2E & WCAG 2.1 AA Audit
+    runs-on: ubuntu-latest
+    needs: [quality, unit-tests]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @jumbo/web exec playwright install --with-deps chromium
+
+      - name: Build subgraph and Nuxt web app
+        run: pnpm build
+
+      - name: Start services and run Playwright E2E + Axe tests
+        env:
+          NUXT_GRAPHQL_ENDPOINT: http://127.0.0.1:4000/graphql
+          E2E_BASE_URL: http://127.0.0.1:3000
+        run: |
+          pnpm --filter @jumbo/stores-subgraph start &
+          SUBGRAPH_PID=$!
+          PORT=3000 HOST=127.0.0.1 pnpm --filter @jumbo/web start &
+          WEB_PID=$!
+          trap "kill $SUBGRAPH_PID $WEB_PID 2>/dev/null || true" EXIT
+
+          npx --yes wait-on http://127.0.0.1:4000/health http://127.0.0.1:3000/api/health -t 30000
+          pnpm test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
+
+  docker-verify:
+    name: Docker Build Verification
+    runs-on: ubuntu-latest
+    needs: [quality, unit-tests]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build multi-container Compose images
+        run: docker compose build
+
+      - name: Build convenience single-container Dockerfile
+        run: docker build -t jumbo-store-locator:ci .

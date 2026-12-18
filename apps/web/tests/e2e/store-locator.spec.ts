@@ -1,0 +1,162 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+
+test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
+  test('renders paginated overview of all 806 stores with required fields and navigates pages', async ({
+    page,
+  }) => {
+    // Monday 2026-01-12 12:00 CET (11:00 UTC) -> stores open
+    await page.goto('/?at=2026-01-12T11:00:00Z')
+
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(
+      'Find a Jumbo store near you',
+    )
+    await expect(page.getByText('Showing 1–12 of 806 stores')).toBeVisible()
+
+    const cards = page.locator('article[data-store-id]')
+    await expect(cards).toHaveCount(12)
+
+    const firstCard = cards.first()
+    await expect(firstCard.getByRole('heading', { level: 2 })).toBeVisible()
+    await expect(firstCard.locator('address')).toBeVisible()
+    await expect(firstCard.getByRole('link', { name: /Visit website/i })).toHaveAttribute(
+      'href',
+      /^https:\/\/www\.jumbo\.com\//,
+    )
+    await expect(firstCard.getByText('Open now')).toBeVisible()
+
+    // Navigate to page 2
+    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(page).toHaveURL(/page=2/)
+    await expect(page.getByText('Showing 13–24 of 806 stores')).toBeVisible()
+  })
+
+  test('displays next opening time when closed and translates cleanly between EN and NL', async ({
+    page,
+  }) => {
+    // Monday 2026-01-12 22:30 CET (21:30 UTC) -> stores closed, opening tomorrow
+    await page.goto('/?q=3126&at=2026-01-12T21:30:00Z')
+
+    const storeCard = page.locator('article[data-store-id="3126"]')
+    await expect(storeCard).toBeVisible()
+    await expect(storeCard.getByText('Closed')).toBeVisible()
+    await expect(storeCard.getByText('Opens Tomorrow at 08:00')).toBeVisible()
+
+    // Switch locale to Dutch (NL)
+    await page.getByRole('button', { name: 'nl', exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'nl-NL')
+    await expect(storeCard.getByText('Gesloten')).toBeVisible()
+    await expect(storeCard.getByText('Opent Morgen om 08:00')).toBeVisible()
+  })
+
+  test('supports search autocomplete with keyboard selection and filter reset', async ({
+    page,
+  }) => {
+    await page.goto('/?at=2026-01-12T11:00:00Z')
+
+    const searchInput = page.getByRole('combobox', { name: /Search stores/i })
+    await searchInput.fill('Eindh')
+
+    // Wait for autocomplete suggestions listbox (Reka UI highlights first match "Eindhoven")
+    const eindhovenOption = page.getByRole('option', { name: /Eindhoven/i }).first()
+    await expect(eindhovenOption).toBeVisible()
+
+    // Verify keyboard navigation: move down to second suggestion, back up to Eindhoven, then select
+    await searchInput.press('ArrowDown')
+    await searchInput.press('ArrowUp')
+    await searchInput.press('Enter')
+
+    await expect(page).toHaveURL(/city=Eindhoven/)
+    await expect(page.getByText('Showing 1–12 of 14 stores')).toBeVisible()
+
+    // Reset filters returns all 806 stores
+    await page.getByRole('button', { name: /Reset filters/i }).click()
+    await expect(page.getByText('Showing 1–12 of 806 stores')).toBeVisible()
+  })
+
+  test('opens accessible native store detail dialog with weekly hours, facilities, and commerce', async ({
+    page,
+  }) => {
+    await page.goto('/?q=3126&at=2026-01-12T11:00:00Z')
+
+    await page
+      .getByRole('button', { name: /Details Jumbo Eindhoven Nederlandplein/i })
+      .click()
+
+    const dialog = page.locator('dialog[open]')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('heading', { level: 1 })).toContainText(
+      'Jumbo Eindhoven Nederlandplein',
+    )
+    await expect(dialog.getByRole('table')).toBeVisible()
+    await expect(dialog.getByText('Free parking')).toBeVisible()
+    await expect(dialog.getByText('Home delivery')).toBeVisible()
+
+    // Close via Escape
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  })
+
+  test('renders interactive Leaflet map view cleanly', async ({ page }) => {
+    await page.goto('/?city=Eindhoven&view=map&at=2026-01-12T11:00:00Z')
+
+    const mapRegion = page.getByRole('region', { name: /Interactive map/i })
+    await expect(mapRegion).toBeVisible()
+    await expect(mapRegion.getByText('14 stores on map')).toBeVisible()
+    await expect(page.locator('.leaflet-container')).toBeVisible()
+  })
+
+  test('displays error state and recovers cleanly on retry when GraphQL fails', async ({
+    page,
+  }) => {
+    await page.goto('/?at=2026-01-12T11:00:00Z')
+    await expect(page.locator('article[data-store-id]').first()).toBeVisible()
+
+    let shouldFail = true
+    await page.route('**/api/graphql', async (route) => {
+      if (shouldFail) {
+        await route.fulfill({
+          status: 502,
+          contentType: 'application/json',
+          body: JSON.stringify({ statusMessage: 'Simulated upstream error' }),
+        })
+        return
+      }
+      await route.continue()
+    })
+
+    // Trigger client-side query that hits mocked 502
+    await page.getByRole('button', { name: 'Free parking' }).click()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByText("We couldn't load the stores right now")).toBeVisible()
+
+    // Recover on Retry
+    shouldFail = false
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(page.getByRole('alert')).toBeHidden()
+    await expect(page.locator('article[data-store-id]').first()).toBeVisible()
+  })
+
+  test('passes automated WCAG 2.1 AA accessibility checks on main view and detail modal', async ({
+    page,
+  }) => {
+    await page.goto('/?view=list&at=2026-01-12T11:00:00Z')
+    await expect(page.locator('article[data-store-id]').first()).toBeVisible()
+
+    const mainAudit = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze()
+
+    expect(mainAudit.violations).toEqual([])
+
+    // Also audit open store detail dialog
+    await page.locator('article[data-store-id]').first().getByRole('button', { name: /Details/i }).click()
+    await expect(page.locator('dialog[open]')).toBeVisible()
+
+    const dialogAudit = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze()
+
+    expect(dialogAudit.violations).toEqual([])
+  })
+})

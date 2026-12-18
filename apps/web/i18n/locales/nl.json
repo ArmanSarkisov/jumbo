@@ -1,0 +1,175 @@
+{
+  "meta": {
+    "title": "Jumbo Winkelzoeker | Vind alle Jumbo supermarkten & afhaalpunten",
+    "description": "Bekijk alle Jumbo winkels in Nederland met actuele openingstijden, faciliteiten, bezorgdiensten en kaartlocaties."
+  },
+  "a11y": {
+    "skipToContent": "Direct naar hoofdinhoud",
+    "primaryNav": "Headerbediening",
+    "languageSwitcher": "Taalkeuze",
+    "pagination": "Winkeloverzicht paginering",
+    "filterControls": "Winkelfilters",
+    "viewModeSwitcher": "Weergavemodus",
+    "resultsSummary": "Toont winkel {from} tot en met {to} van {total} winkels",
+    "noResultsAnnouncement": "Geen winkels gevonden voor je huidige zoekopdracht en filters.",
+    "opensInNewTab": "(opent in een nieuw tabblad)",
+    "viewDetailsFor": "Bekijk details van {name}",
+    "showOnMapFor": "Toon {name} op de kaart",
+    "visitWebsiteFor": "Bezoek website van {name}",
+    "closeDialog": "Sluit winkeldetails",
+    "clearSearch": "Zoekopdracht wissen",
+    "loadingStores": "Winkels worden geladen",
+    "storeMapRegion": "Interactieve kaart met Jumbo winkels"
+  },
+  "header": {
+    "brand": "Jumbo",
+    "subtitle": "Winkelzoeker",
+    "badge": "Nederland"
+  },
+  "hero": {
+    "title": "Vind een Jumbo winkel bij jou in de buurt",
+    "subtitle": "Ontdek alle {count} supermarkten, afhaalpunten en hubs met actuele openingstijden, faciliteiten en locaties op de kaart."
+  },
+  "search": {
+    "label": "Zoek winkels op naam, plaats, straat of postcode",
+    "placeholder": "Bijv. \"Eindhoven\", \"Amsterdam\" of \"5628 AJ\"...",
+    "submit": "Zoeken",
+    "clear": "Wissen",
+    "suggestionsLabel": "Zoeksuggesties",
+    "citiesGroup": "Plaatsen",
+    "storesGroup": "Winkels",
+    "storeCount": "{count} winkel | {count} winkels",
+    "noSuggestions": "Geen directe suggesties — druk op Enter om alle winkels te doorzoeken"
+  },
+  "filters": {
+    "openNow": "Nu geopend",
+    "freeParking": "Gratis parkeren",
+    "homeDelivery": "Thuisbezorgen",
+    "collection": "Ophalen",
+    "selfScan": "Zelfscannen",
+    "wifi": "Gratis wifi",
+    "flowers": "Bloemen",
+    "liquorService": "Slijterij",
+    "allTypes": "Alle typen",
+    "moreFilters": "Faciliteiten & diensten",
+    "reset": "Filters wissen",
+    "activeCount": "{count} actief filter | {count} actieve filters",
+    "cityChip": "Plaats: {city}"
+  },
+  "view": {
+    "list": "Lijst",
+    "split": "Gesplitst",
+    "map": "Kaart",
+    "perPage": "Per pagina",
+    "showingRange": "{from}–{to} van {total} winkels",
+    "showingSingle": "1 winkel gevonden",
+    "openNowSummary": "{count} nu geopend"
+  },
+  "status": {
+    "openNow": "Nu geopend",
+    "openUntil": "Geopend tot {time}",
+    "closed": "Gesloten",
+    "opensToday": "Vandaag om {time}",
+    "opensTomorrow": "Morgen om {time}",
+    "opensOnDay": "{day} om {time}",
+    "opensPrefix": "Opent {when}",
+    "hoursUnavailable": "Openingstijden niet beschikbaar",
+    "closedDay": "Gesloten"
+  },
+  "days": {
+    "MONDAY": "Maandag",
+    "TUESDAY": "Dinsdag",
+    "WEDNESDAY": "Woensdag",
+    "THURSDAY": "Donderdag",
+    "FRIDAY": "Vrijdag",
+    "SATURDAY": "Zaterdag",
+    "SUNDAY": "Zondag"
+  },
+  "locationTypes": {
+    "SUPERMARKET": "Supermarkt",
+    "SUPERMARKET_PICK_UP_POINT": "Supermarkt & Pick Up Point",
+    "PICK_UP_POINT": "Pick Up Point",
+    "SPK": "City / Express",
+    "VIRTUAL": "Online Bezorgservice",
+    "HUB": "Distributiehub"
+  },
+  "parkingTypes": {
+    "FREE": "Gratis parkeren",
+    "PAID": "Betaald parkeren",
+    "ZONE": "Parkeerzone",
+    "NO_INFO": "Geen parkeerinfo"
+  },
+  "pickUpTypes": {
+    "NONE": "Geen apart afhaalpunt",
+    "INSIDE": "Afhalen in de winkel",
+    "OUTSIDE": "Afhalen buiten de winkel"
+  },
+  "facilities": {
+    "selfScan": "Zelfscannen",
+    "selfCheckout": "Zelfscankassa",
+    "wifi": "Gratis wifi",
+    "flowers": "Bloemen",
+    "liquorService": "Slijterij",
+    "pharmacy": "Drogisterij",
+    "postOffice": "Postpunt",
+    "photoService": "Fotoservice",
+    "dryCleaning": "Stomerij",
+    "kitchen": "Verskeuken",
+    "cookingStudio": "Kookstudio"
+  },
+  "commerce": {
+    "title": "Winkel- & bezorgopties",
+    "inStore": "Winkelen in de winkel",
+    "homeDelivery": "Thuisbezorgen",
+    "collection": "Boodschappen ophalen",
+    "available": "Beschikbaar",
+    "unavailable": "Niet beschikbaar"
+  },
+  "card": {
+    "visitWebsite": "Bezoek website",
+    "websiteUnavailable": "Website niet beschikbaar",
+    "details": "Details",
+    "showOnMap": "Toon op kaart",
+    "noMapLocation": "Geen kaartcoördinaten",
+    "moreFacilities": "+{count} meer"
+  },
+  "detail": {
+    "address": "Adres",
+    "copyAddress": "Kopieer adres",
+    "copied": "Gekopieerd",
+    "openingHours": "Openingstijden",
+    "dayColumn": "Dag",
+    "hoursColumn": "Tijden",
+    "todayBadge": "Vandaag",
+    "facilitiesTitle": "Faciliteiten",
+    "noExtraFacilities": "Standaard supermarktfaciliteiten",
+    "storeIdLabel": "Winkel #{id}",
+    "complexNumberLabel": "Complex #{number}",
+    "normalizedCoordNote": "Coördinaten automatisch gecontroleerd en gecorrigeerd voor kaartweergave.",
+    "noCoordinatesNote": "Voor deze locatie zijn geen kaartcoördinaten beschikbaar."
+  },
+  "map": {
+    "pinsShown": "{count} winkel op kaart | {count} winkels op kaart",
+    "excludedNote": "{count} winkel zonder kaartcoördinaten weggelaten | {count} winkels zonder kaartcoördinaten weggelaten",
+    "openDetails": "Bekijk winkeldetails",
+    "loadingMap": "Interactieve kaart wordt geladen...",
+    "resetBounds": "Reset weergave"
+  },
+  "pagination": {
+    "previous": "Vorige",
+    "next": "Volgende",
+    "pageOf": "Pagina {page} van {total}",
+    "goToPage": "Ga naar pagina {page}"
+  },
+  "states": {
+    "emptyTitle": "Geen Jumbo winkels gevonden",
+    "emptyDescription": "Pas je zoekterm aan of wis actieve filters om alle beschikbare winkels te bekijken.",
+    "errorTitle": "De winkels konden niet worden geladen",
+    "errorDescription": "De winkelservice reageerde niet zoals verwacht. Controleer je verbinding en probeer het opnieuw.",
+    "retry": "Opnieuw proberen"
+  },
+  "footer": {
+    "note": "Jumbo Winkelzoeker — Gebouwd met Nuxt 4, TypeScript & Apollo Federation v2 GraphQL.",
+    "timezoneNote": "Alle openingstijden worden berekend in Nederlandse lokale tijd (Europe/Amsterdam)."
+  }
+}

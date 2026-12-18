@@ -1,0 +1,175 @@
+{
+  "meta": {
+    "title": "Jumbo Store Locator | Find all Jumbo supermarkets & pick-up points",
+    "description": "Browse all Jumbo stores across the Netherlands with live opening hours, facilities, commerce services, and interactive map locations."
+  },
+  "a11y": {
+    "skipToContent": "Skip to main content",
+    "primaryNav": "Header controls",
+    "languageSwitcher": "Language selector",
+    "pagination": "Store list pagination",
+    "filterControls": "Store filters",
+    "viewModeSwitcher": "Layout view mode",
+    "resultsSummary": "Showing {from} to {to} of {total} stores",
+    "noResultsAnnouncement": "No stores match your current search and filters.",
+    "opensInNewTab": "(opens in a new tab)",
+    "viewDetailsFor": "View details for {name}",
+    "showOnMapFor": "Show {name} on map",
+    "visitWebsiteFor": "Visit website of {name}",
+    "closeDialog": "Close store details",
+    "clearSearch": "Clear search",
+    "loadingStores": "Loading stores",
+    "storeMapRegion": "Interactive map of Jumbo stores"
+  },
+  "header": {
+    "brand": "Jumbo",
+    "subtitle": "Store Locator",
+    "badge": "Netherlands"
+  },
+  "hero": {
+    "title": "Find a Jumbo store near you",
+    "subtitle": "Explore all {count} supermarkets, pick-up points, and hubs with real-time opening hours, facilities, and map directions."
+  },
+  "search": {
+    "label": "Search stores by name, city, street, or postal code",
+    "placeholder": "Try \"Eindhoven\", \"Amsterdam\", or \"5628 AJ\"...",
+    "submit": "Search",
+    "clear": "Clear",
+    "suggestionsLabel": "Search suggestions",
+    "citiesGroup": "Cities",
+    "storesGroup": "Stores",
+    "storeCount": "{count} store | {count} stores",
+    "noSuggestions": "No quick suggestions — press Enter to search all stores"
+  },
+  "filters": {
+    "openNow": "Open now",
+    "freeParking": "Free parking",
+    "homeDelivery": "Home delivery",
+    "collection": "Pick-up",
+    "selfScan": "Self-scan",
+    "wifi": "Free Wi-Fi",
+    "flowers": "Flowers",
+    "liquorService": "Liquor store",
+    "allTypes": "All types",
+    "moreFilters": "Facilities & services",
+    "reset": "Reset filters",
+    "activeCount": "{count} active filter | {count} active filters",
+    "cityChip": "City: {city}"
+  },
+  "view": {
+    "list": "List",
+    "split": "Split",
+    "map": "Map",
+    "perPage": "Per page",
+    "showingRange": "Showing {from}–{to} of {total} stores",
+    "showingSingle": "Showing 1 store",
+    "openNowSummary": "{count} open right now"
+  },
+  "status": {
+    "openNow": "Open now",
+    "openUntil": "Open until {time}",
+    "closed": "Closed",
+    "opensToday": "Today at {time}",
+    "opensTomorrow": "Tomorrow at {time}",
+    "opensOnDay": "{day} at {time}",
+    "opensPrefix": "Opens {when}",
+    "hoursUnavailable": "Opening hours unavailable",
+    "closedDay": "Closed"
+  },
+  "days": {
+    "MONDAY": "Monday",
+    "TUESDAY": "Tuesday",
+    "WEDNESDAY": "Wednesday",
+    "THURSDAY": "Thursday",
+    "FRIDAY": "Friday",
+    "SATURDAY": "Saturday",
+    "SUNDAY": "Sunday"
+  },
+  "locationTypes": {
+    "SUPERMARKET": "Supermarket",
+    "SUPERMARKET_PICK_UP_POINT": "Supermarket & Pick-up Point",
+    "PICK_UP_POINT": "Pick-up Point",
+    "SPK": "City / Express",
+    "VIRTUAL": "Online Delivery Hub",
+    "HUB": "Distribution Hub"
+  },
+  "parkingTypes": {
+    "FREE": "Free parking",
+    "PAID": "Paid parking",
+    "ZONE": "Zone parking",
+    "NO_INFO": "No parking info"
+  },
+  "pickUpTypes": {
+    "NONE": "No dedicated pick-up desk",
+    "INSIDE": "Pick-up inside store",
+    "OUTSIDE": "Pick-up outside store"
+  },
+  "facilities": {
+    "selfScan": "Self-scan",
+    "selfCheckout": "Self-checkout",
+    "wifi": "Free Wi-Fi",
+    "flowers": "Flowers",
+    "liquorService": "Liquor store",
+    "pharmacy": "Pharmacy",
+    "postOffice": "Post office",
+    "photoService": "Photo service",
+    "dryCleaning": "Dry cleaning",
+    "kitchen": "Fresh kitchen",
+    "cookingStudio": "Cooking studio"
+  },
+  "commerce": {
+    "title": "Shopping & delivery options",
+    "inStore": "In-store shopping",
+    "homeDelivery": "Home delivery",
+    "collection": "Order pick-up",
+    "available": "Available",
+    "unavailable": "Not available"
+  },
+  "card": {
+    "visitWebsite": "Visit website",
+    "websiteUnavailable": "Website unavailable",
+    "details": "Details",
+    "showOnMap": "Show on map",
+    "noMapLocation": "No map coordinates",
+    "moreFacilities": "+{count} more"
+  },
+  "detail": {
+    "address": "Address",
+    "copyAddress": "Copy address",
+    "copied": "Copied",
+    "openingHours": "Opening hours",
+    "dayColumn": "Day",
+    "hoursColumn": "Hours",
+    "todayBadge": "Today",
+    "facilitiesTitle": "Store facilities",
+    "noExtraFacilities": "Standard supermarket facilities",
+    "storeIdLabel": "Store #{id}",
+    "complexNumberLabel": "Complex #{number}",
+    "normalizedCoordNote": "Coordinates automatically verified and corrected for map display.",
+    "noCoordinatesNote": "Map coordinates are not available for this location."
+  },
+  "map": {
+    "pinsShown": "{count} store on map | {count} stores on map",
+    "excludedNote": "{count} store without map coordinates omitted | {count} stores without map coordinates omitted",
+    "openDetails": "View store details",
+    "loadingMap": "Loading interactive map...",
+    "resetBounds": "Reset view"
+  },
+  "pagination": {
+    "previous": "Previous",
+    "next": "Next",
+    "pageOf": "Page {page} of {total}",
+    "goToPage": "Go to page {page}"
+  },
+  "states": {
+    "emptyTitle": "No Jumbo stores found",
+    "emptyDescription": "Try adjusting your search term or clearing active filters to see all available stores.",
+    "errorTitle": "We couldn't load the stores right now",
+    "errorDescription": "The store service did not respond as expected. Please check your connection and try again.",
+    "retry": "Try again"
+  },
+  "footer": {
+    "note": "Jumbo Store Locator — Built with Nuxt 4, TypeScript & Apollo Federation v2 GraphQL.",
+    "timezoneNote": "All opening hours are evaluated in Dutch local time (Europe/Amsterdam)."
+  }
+}

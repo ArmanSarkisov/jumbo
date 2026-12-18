@@ -1,0 +1,232 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.7", import: ["@key"])
+
+enum LocationType {
+  SUPERMARKET
+  SUPERMARKET_PICK_UP_POINT
+  PICK_UP_POINT
+  SPK
+  VIRTUAL
+  HUB
+}
+
+enum ParkingType {
+  FREE
+  PAID
+  ZONE
+  NO_INFO
+}
+
+enum PickUpType {
+  NONE
+  INSIDE
+  OUTSIDE
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+enum OpeningRelation {
+  TODAY
+  TOMORROW
+  UPCOMING_DAY
+}
+
+enum SuggestionKind {
+  CITY
+  STORE
+}
+
+type StoreAddress {
+  street: String!
+  houseNumber: String
+  postalCode: String!
+  formattedPostalCode: String!
+  city: String!
+  displayCity: String!
+  state: String
+  countryCode: String!
+  formattedStreet: String!
+  formattedAddress: String!
+}
+
+type GeoCoordinates {
+  latitude: Float!
+  longitude: Float!
+  wasNormalized: Boolean!
+}
+
+type StoreFacilities {
+  cookingStudio: Boolean!
+  dryCleaning: Boolean!
+  flowers: Boolean!
+  kitchen: Boolean!
+  liquorService: Boolean!
+  locationType: LocationType!
+  parking: ParkingType!
+  pharmacy: Boolean!
+  photoService: Boolean!
+  pickUpType: PickUpType!
+  postOffice: Boolean!
+  selfCheckout: Boolean!
+  selfScan: Boolean!
+  wifi: Boolean!
+}
+
+type CommerceAvailability {
+  startsOn: String
+  endsOn: String
+}
+
+type CommerceChannel {
+  available: Boolean!
+  availability: CommerceAvailability!
+}
+
+type StoreCommerce {
+  inStore: CommerceChannel!
+  homeDelivery: CommerceChannel!
+  collection: CommerceChannel!
+}
+
+type DayOpeningHours {
+  opensAt: String!
+  closesAt: String!
+}
+
+type WeeklyOpeningHours {
+  monday: DayOpeningHours
+  tuesday: DayOpeningHours
+  wednesday: DayOpeningHours
+  thursday: DayOpeningHours
+  friday: DayOpeningHours
+  saturday: DayOpeningHours
+  sunday: DayOpeningHours
+}
+
+type NextOpening {
+  relation: OpeningRelation!
+  dayOfWeek: DayOfWeek!
+  opensAt: String!
+  daysAhead: Int!
+}
+
+type OpeningStatus {
+  isOpen: Boolean!
+  hasOpeningHours: Boolean!
+  todayDay: DayOfWeek!
+  closesAt: String
+  nextOpening: NextOpening
+}
+
+type Store @key(fields: "storeId") {
+  storeId: ID!
+  complexNumber: Int!
+  name: String!
+  websiteUrl: String
+  address: StoreAddress!
+  coordinates: GeoCoordinates
+  facilities: StoreFacilities!
+  commerce: StoreCommerce!
+  openingHours: WeeklyOpeningHours!
+  openingStatus: OpeningStatus!
+}
+
+type StoreConnection {
+  items: [Store!]!
+  totalCount: Int!
+  page: Int!
+  pageSize: Int!
+  totalPages: Int!
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+}
+
+type StoreMapPin {
+  storeId: ID!
+  name: String!
+  displayCity: String!
+  formattedAddress: String!
+  locationType: LocationType!
+  latitude: Float!
+  longitude: Float!
+  isOpen: Boolean!
+  hasOpeningHours: Boolean!
+  closesAt: String
+  nextOpening: NextOpening
+}
+
+type SearchSuggestion {
+  id: ID!
+  kind: SuggestionKind!
+  label: String!
+  secondaryLabel: String
+  storeId: ID
+  city: String
+  matchCount: Int
+}
+
+type LocationTypeCount {
+  locationType: LocationType!
+  count: Int!
+}
+
+type StoreFilterFacets {
+  totalStores: Int!
+  openNowCount: Int!
+  locationTypes: [LocationTypeCount!]!
+}
+
+input StoreFilterInput {
+  query: String
+  city: String
+  openNow: Boolean
+  locationTypes: [LocationType!]
+  freeParking: Boolean
+  homeDelivery: Boolean
+  collection: Boolean
+  selfScan: Boolean
+  wifi: Boolean
+  flowers: Boolean
+  liquorService: Boolean
+}
+
+type Query {
+  """
+  Returns a paginated, filtered overview of Jumbo stores.
+  Optional ISO timestamp `at` overrides the evaluation clock (useful for testing).
+  """
+  stores(
+    filter: StoreFilterInput
+    page: Int = 1
+    pageSize: Int = 12
+    at: String
+  ): StoreConnection!
+
+  """
+  Returns a single store by its unique storeId.
+  """
+  store(storeId: ID!, at: String): Store
+
+  """
+  Returns lightweight ranked city and store autocomplete suggestions.
+  """
+  storeSuggestions(query: String!, limit: Int = 8): [SearchSuggestion!]!
+
+  """
+  Returns lightweight map coordinates for all matching stores with valid coordinates.
+  """
+  storeMapPins(filter: StoreFilterInput, at: String): [StoreMapPin!]!
+
+  """
+  Returns global store counts for filter facets.
+  """
+  storeFilterFacets(at: String): StoreFilterFacets!
+}
