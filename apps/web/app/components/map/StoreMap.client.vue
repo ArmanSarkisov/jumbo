@@ -339,10 +339,13 @@ onBeforeUnmount(() => {
         {{ t('map.loadingMap') }}
       </div>
 
+      <!-- Isolate Leaflet's internal z-index panes (400-1000) so controls & header stay cleanly layered -->
+      <div ref="mapContainerRef" class="isolate z-0 h-full w-full" />
+
       <!-- Native accessible zoom controls (prevents Leaflet's <a href="#"> & focus-scroll jumps) -->
       <div
         v-if="isReady"
-        class="absolute left-3 top-3 z-[400] flex flex-col overflow-hidden rounded-xl border border-[#D4D4D4] bg-white shadow-md"
+        class="absolute left-3 top-3 z-10 flex flex-col overflow-hidden rounded-xl border border-[#1A1A1A]/20 bg-white shadow-md"
       >
         <button
           type="button"
@@ -363,8 +366,6 @@ onBeforeUnmount(() => {
           <Minus class="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
-
-      <div ref="mapContainerRef" class="h-full w-full" />
     </div>
   </section>
 </template>
