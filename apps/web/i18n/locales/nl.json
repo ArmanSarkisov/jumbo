@@ -153,7 +153,9 @@
     "excludedNote": "{count} winkel zonder kaartcoördinaten weggelaten | {count} winkels zonder kaartcoördinaten weggelaten",
     "openDetails": "Bekijk winkeldetails",
     "loadingMap": "Interactieve kaart wordt geladen...",
-    "resetBounds": "Reset weergave"
+    "resetBounds": "Reset weergave",
+    "zoomIn": "Inzoomen",
+    "zoomOut": "Uitzoomen"
   },
   "pagination": {
     "previous": "Vorige",

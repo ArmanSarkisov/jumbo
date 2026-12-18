@@ -107,13 +107,24 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
     await expect(dialog).toBeHidden()
   })
 
-  test('renders interactive Leaflet map view cleanly', async ({ page }) => {
-    await gotoHydrated(page, '/en-NL?city=Eindhoven&view=map&at=2026-01-12T11:00:00Z')
+  test('renders interactive Leaflet map view and zooms without scrolling the page', async ({
+    page,
+  }) => {
+    await gotoHydrated(page, '/en-NL?city=Eindhoven&at=2026-01-12T11:00:00Z')
 
     const mapRegion = page.getByRole('region', { name: /Interactive map/i })
     await expect(mapRegion).toBeVisible()
     await expect(mapRegion.getByText('14 stores on map')).toBeVisible()
     await expect(page.locator('.leaflet-container')).toBeVisible()
+
+    // Scroll just enough that zoom buttons are visible while the map extends below the fold;
+    // clicking zoom controls must never cause the page to scroll further.
+    await page.evaluate(() => window.scrollTo(0, 120))
+    const scrollBefore = await page.evaluate(() => window.scrollY)
+    await mapRegion.getByRole('button', { name: 'Zoom in' }).click()
+    await mapRegion.getByRole('button', { name: 'Zoom out' }).click()
+    const scrollAfter = await page.evaluate(() => window.scrollY)
+    expect(scrollAfter).toBe(scrollBefore)
   })
 
   test('displays error state and recovers cleanly on retry when GraphQL fails', async ({

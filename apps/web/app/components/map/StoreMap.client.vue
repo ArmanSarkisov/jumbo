@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import L from 'leaflet'
-import { LocateFixed } from 'lucide-vue-next'
+import { LocateFixed, Minus, Plus } from 'lucide-vue-next'
 import type { GetStoreMapPinsQuery } from '~/graphql/generated/graphql'
 import { formatOpeningStatusSummary } from '~/utils/openingStatus'
 
@@ -20,9 +20,13 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const mapContainerRef = ref<HTMLElement | null>(null)
 const isReady = ref(false)
+const canZoomIn = ref(true)
+const canZoomOut = ref(true)
 
 const NL_CENTER: [number, number] = [52.1326, 5.2913]
 const NL_DEFAULT_ZOOM = 7
+const NL_MIN_ZOOM = 6
+const NL_MAX_ZOOM = 19
 
 let leafletRef: typeof L | null = null
 let mapInstance: L.Map | null = null
@@ -182,6 +186,21 @@ function focusSelectedPin(storeId: string) {
   }
 }
 
+function syncZoomAvailability() {
+  if (!mapInstance) return
+  const currentZoom = mapInstance.getZoom()
+  canZoomIn.value = currentZoom < mapInstance.getMaxZoom()
+  canZoomOut.value = currentZoom > mapInstance.getMinZoom()
+}
+
+function handleZoomIn() {
+  mapInstance?.zoomIn()
+}
+
+function handleZoomOut() {
+  mapInstance?.zoomOut()
+}
+
 onMounted(async () => {
   await nextTick()
   const container = mapContainerRef.value
@@ -199,16 +218,27 @@ onMounted(async () => {
     }
     leafletRef = leafletLib
 
+    // Prevent Leaflet's internal container.focus() calls from scrolling the page when the map is partially below the fold
+    const nativeFocus = container.focus.bind(container)
+    container.focus = (options?: FocusOptions) => {
+      nativeFocus({ preventScroll: true, ...options })
+    }
+
     mapInstance = leafletLib.map(container, {
       center: NL_CENTER,
       zoom: NL_DEFAULT_ZOOM,
+      minZoom: NL_MIN_ZOOM,
+      maxZoom: NL_MAX_ZOOM,
+      zoomControl: false,
       scrollWheelZoom: true,
     })
+
+    mapInstance.on('zoomend', syncZoomAvailability)
 
     leafletLib
       .tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        maxZoom: 19,
+        maxZoom: NL_MAX_ZOOM,
       })
       .addTo(mapInstance)
 
@@ -238,6 +268,7 @@ onMounted(async () => {
     mapInstance.addLayer(markersLayer)
 
     renderMarkers(true)
+    syncZoomAvailability()
     isReady.value = true
 
     if (props.selectedStoreId) {
@@ -303,10 +334,36 @@ onBeforeUnmount(() => {
     <div class="relative w-full" :class="heightClass || 'h-[520px]'">
       <div
         v-if="!isReady"
-        class="absolute inset-0 z-10 flex items-center justify-center bg-[#F5F5F5] text-sm font-semibold text-[#525252]"
+        class="absolute inset-0 z-20 flex items-center justify-center bg-[#F5F5F5] text-sm font-semibold text-[#525252]"
       >
         {{ t('map.loadingMap') }}
       </div>
+
+      <!-- Native accessible zoom controls (prevents Leaflet's <a href="#"> & focus-scroll jumps) -->
+      <div
+        v-if="isReady"
+        class="absolute left-3 top-3 z-[400] flex flex-col overflow-hidden rounded-xl border border-[#D4D4D4] bg-white shadow-md"
+      >
+        <button
+          type="button"
+          :aria-label="t('map.zoomIn')"
+          :disabled="!canZoomIn"
+          class="inline-flex h-10 w-10 cursor-pointer items-center justify-center border-b border-[#E5E5E5] bg-white text-[#1A1A1A] transition-colors hover:bg-[#FEF8E1] disabled:cursor-not-allowed disabled:opacity-40"
+          @click="handleZoomIn"
+        >
+          <Plus class="h-4 w-4" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          :aria-label="t('map.zoomOut')"
+          :disabled="!canZoomOut"
+          class="inline-flex h-10 w-10 cursor-pointer items-center justify-center bg-white text-[#1A1A1A] transition-colors hover:bg-[#FEF8E1] disabled:cursor-not-allowed disabled:opacity-40"
+          @click="handleZoomOut"
+        >
+          <Minus class="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
       <div ref="mapContainerRef" class="h-full w-full" />
     </div>
   </section>
