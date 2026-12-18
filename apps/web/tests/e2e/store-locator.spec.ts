@@ -158,10 +158,41 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
     await expect(page.locator('article[data-store-id]').first()).toBeVisible()
   })
 
+  test('persists page size and view mode in localStorage without polluting URL query', async ({
+    page,
+  }) => {
+    await gotoHydrated(page, '/en-NL?at=2026-01-12T11:00:00Z')
+
+    // Change per-page to 24 and switch to List view
+    await page.getByLabel('Per page').selectOption('24')
+    await expect(page.locator('article[data-store-id]')).toHaveCount(24)
+
+    await page.getByRole('button', { name: 'List', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    // URL must not contain pageSize or view query params
+    expect(page.url()).not.toContain('pageSize=')
+    expect(page.url()).not.toContain('view=')
+
+    // Reload and confirm both preferences persist from localStorage
+    await page.reload({ waitUntil: 'networkidle' })
+    await expect(page.getByLabel('Per page')).toHaveValue('24')
+    await expect(page.locator('article[data-store-id]')).toHaveCount(24)
+    await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
   test('passes automated WCAG 2.1 AA accessibility checks on main view and detail modal', async ({
     page,
   }) => {
-    await gotoHydrated(page, '/en-NL?view=list&at=2026-01-12T11:00:00Z')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await gotoHydrated(page, '/en-NL?at=2026-01-12T11:00:00Z')
+    await page.getByRole('button', { name: 'List', exact: true }).click()
     await expect(page.locator('article[data-store-id]').first()).toBeVisible()
 
     const mainAudit = await new AxeBuilder({ page })

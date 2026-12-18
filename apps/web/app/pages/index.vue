@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Columns2, LayoutGrid, Map as MapIcon } from 'lucide-vue-next'
 import type { StoreCardItem } from '~/components/stores/StoreCard.vue'
-import type { ViewMode } from '~/composables/useStoreFilters'
+import type { ViewMode } from '~/utils/preferences'
 import {
   GetStoreByIdDocument,
   GetStoreMapPinsDocument,
@@ -12,7 +12,8 @@ import {
 
 const { t } = useI18n()
 const { execute } = useGraphqlClient()
-const { state, graphqlFilter, activeFilterCount, updateQuery, resetFilters } = useStoreFilters()
+const { state, graphqlFilter, activeFilterCount, updateQuery, setPageSize, setView, resetFilters } =
+  useStoreFilters()
 
 const searchDraft = ref(state.value.query)
 watch(
@@ -174,11 +175,11 @@ function handlePageChange(nextPage: number) {
 function handlePageSizeChange(event: Event) {
   const select = event.target as HTMLSelectElement
   const nextSize = Number.parseInt(select.value, 10)
-  updateQuery({ pageSize: nextSize }, true)
+  setPageSize(nextSize)
 }
 
 function handleViewChange(view: ViewMode) {
-  updateQuery({ view }, false)
+  setView(view)
 }
 
 function openStoreDetails(store: StoreCardItem) {
@@ -210,7 +211,7 @@ async function openStoreDetailsById(storeId: string) {
 function handleFocusOnMap(store: StoreCardItem) {
   selectedStoreId.value = store.storeId
   if (!showMap.value) {
-    updateQuery({ view: 'split' }, false)
+    setView('split')
   }
 }
 
