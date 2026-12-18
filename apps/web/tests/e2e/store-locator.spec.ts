@@ -52,7 +52,7 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
     await expect(storeCard.getByText('Opens Tomorrow at 08:00')).toBeVisible()
 
     // Switch locale to Dutch (nl-NL) via header link -> URL updates to /nl-NL while preserving query
-    await page.getByRole('link', { name: 'nl-NL', exact: true }).click()
+    await page.getByRole('link', { name: 'NL', exact: true }).click()
     await expect(page).toHaveURL(/\/nl-NL\?.*q=3126/)
     await expect(page.locator('html')).toHaveAttribute('lang', 'nl-NL')
     await expect(storeCard.getByText('Gesloten')).toBeVisible()

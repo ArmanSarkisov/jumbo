@@ -8,6 +8,7 @@ const switchLocalePath = useSwitchLocalePath()
 const availableLocales = computed(() =>
   locales.value.map((item) => ({
     code: item.code,
+    shortLabel: (item.code.split('-')[0] ?? item.code).toUpperCase(),
     name: item.name ?? item.code,
   })),
 )
@@ -58,14 +59,14 @@ const availableLocales = computed(() =>
             :to="switchLocalePath(loc.code)"
             :aria-current="locale === loc.code ? 'true' : undefined"
             :lang="loc.code"
-            class="inline-flex min-h-8 items-center justify-center rounded-full px-3 py-1 text-xs font-bold tracking-wide no-underline transition-colors"
+            class="inline-flex min-h-8 min-w-10 items-center justify-center rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide no-underline transition-colors"
             :class="
               locale === loc.code
                 ? 'bg-[#1A1A1A] text-[#FDC513]'
                 : 'text-[#1A1A1A] hover:bg-[#FDC513]/30'
             "
           >
-            {{ loc.code }}
+            {{ loc.shortLabel }}
           </NuxtLink>
         </div>
       </nav>
