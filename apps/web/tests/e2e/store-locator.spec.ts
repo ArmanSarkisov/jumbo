@@ -158,7 +158,7 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
     await expect(page.locator('article[data-store-id]').first()).toBeVisible()
   })
 
-  test('persists page size and view mode in localStorage without polluting URL query', async ({
+  test('persists page size and view mode via SSR cookies without polluting URL or causing layout shift', async ({
     page,
   }) => {
     await gotoHydrated(page, '/en-NL?at=2026-01-12T11:00:00Z')
@@ -177,14 +177,14 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
     expect(page.url()).not.toContain('pageSize=')
     expect(page.url()).not.toContain('view=')
 
-    // Reload and confirm both preferences persist from localStorage
-    await page.reload({ waitUntil: 'networkidle' })
-    await expect(page.getByLabel('Per page')).toHaveValue('24')
+    // Reload and verify SSR already delivers 24 cards in List view on initial HTML (zero hydration flash)
+    await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.locator('article[data-store-id]')).toHaveCount(24)
     await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
+    await expect(page.getByRole('region', { name: /Interactive map/i })).toHaveCount(0)
   })
 
   test('passes automated WCAG 2.1 AA accessibility checks on main view and detail modal', async ({

@@ -101,7 +101,17 @@ Inspecting `jumbo-store-data.json` (806 stores) revealed real production-like in
 
 ---
 
-### ADR-08: Future Deployment (CD) & Production Scaling Path
+### ADR-08: State Persistence (URL Query vs. SSR Cookie vs. `localStorage`)
+
+| State Type | Mechanism | Rationale |
+|---|---|---|
+| **Shareable search & filter state** (`q`, `city`, `openNow`, `type`, facilities, `page`) | **URL query parameters** + explicit locale prefix (`/en-NL`, `/nl-NL`) | Bookmarkable, shareable, SEO-friendly, and natively integrated with browser Back/Forward. |
+| **Personal display preferences** (`pageSize`, `view` mode) *(Chosen)* | **SSR-readable HTTP Cookie (`useCookie`)** | Server reads the user's preferred layout (`list` / `split` / `map`) and `pageSize` on the first SSR request — preventing hydration layout shift (CLS) and avoiding a redundant client-side GraphQL refetch on reload, while keeping URLs clean. |
+| **Alternative: `localStorage`** | Client-only storage hydrated in `onMounted` | Invisible to SSR; causes a visible flash from the default `split` layout (12 items) to the user's saved `list` layout (24 items) after hydration. |
+
+---
+
+### ADR-09: Future Deployment (CD) & Production Scaling Path
 
 When enabling the CD stage in GitHub Actions later, three clean options exist:
 

@@ -2,7 +2,8 @@ import type { LocationType, StoreFilterInput } from '~/graphql/generated/graphql
 import {
   DEFAULT_PAGE_SIZE,
   DEFAULT_VIEW_MODE,
-  PREFERENCE_STORAGE_KEYS,
+  LEGACY_STORAGE_KEYS,
+  PREFERENCE_COOKIE_KEYS,
   VALID_PAGE_SIZES,
   VALID_VIEW_MODES,
   parseStoredPageSize,
@@ -28,6 +29,8 @@ export interface StoreLocatorState {
   at: string | null
 }
 
+const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365
+
 const VALID_LOCATION_TYPES = new Set<LocationType>([
   'SUPERMARKET',
   'SUPERMARKET_PICK_UP_POINT',
@@ -47,45 +50,60 @@ function parseString(value: unknown): string {
   return ''
 }
 
-function safeReadLocalStorage(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-
-function safeWriteLocalStorage(key: string, value: string): void {
-  try {
-    window.localStorage.setItem(key, value)
-  } catch {
-    // Ignore storage quota / private mode restrictions
-  }
-}
-
 export function useStoreFilters() {
   const route = useRoute()
   const router = useRouter()
 
-  // User display preferences persisted in localStorage (hydrated onMounted to avoid SSR mismatches)
-  const pageSize = useState<number>('store-locator:pageSize', () => DEFAULT_PAGE_SIZE)
-  const view = useState<ViewMode>('store-locator:viewMode', () => DEFAULT_VIEW_MODE)
+  // Persist display preferences in SSR-readable cookies so the server renders the user's
+  // exact view mode and page size on first paint (zero CLS / hydration layout shift).
+  const pageSizeCookie = useCookie<number | null>(PREFERENCE_COOKIE_KEYS.pageSize, {
+    default: () => null,
+    maxAge: ONE_YEAR_SECONDS,
+    sameSite: 'lax',
+    path: '/',
+  })
 
+  const viewCookie = useCookie<ViewMode | null>(PREFERENCE_COOKIE_KEYS.viewMode, {
+    default: () => null,
+    maxAge: ONE_YEAR_SECONDS,
+    sameSite: 'lax',
+    path: '/',
+  })
+
+  // One-time cleanup/migration if an older localStorage preference exists without a cookie
   onMounted(() => {
-    const storedPageSize = parseStoredPageSize(
-      safeReadLocalStorage(PREFERENCE_STORAGE_KEYS.pageSize),
-    )
-    const storedView = parseStoredViewMode(
-      safeReadLocalStorage(PREFERENCE_STORAGE_KEYS.viewMode),
-    )
+    try {
+      const legacySize = window.localStorage.getItem(LEGACY_STORAGE_KEYS.pageSize)
+      if (legacySize && pageSizeCookie.value == null) {
+        pageSizeCookie.value = parseStoredPageSize(legacySize)
+      }
+      if (legacySize !== null) {
+        window.localStorage.removeItem(LEGACY_STORAGE_KEYS.pageSize)
+      }
 
-    if (storedPageSize !== pageSize.value) {
-      pageSize.value = storedPageSize
-    }
-    if (storedView !== view.value) {
-      view.value = storedView
+      const legacyView = window.localStorage.getItem(LEGACY_STORAGE_KEYS.viewMode)
+      if (legacyView && viewCookie.value == null) {
+        viewCookie.value = parseStoredViewMode(legacyView)
+      }
+      if (legacyView !== null) {
+        window.localStorage.removeItem(LEGACY_STORAGE_KEYS.viewMode)
+      }
+    } catch {
+      // Ignore storage access errors in restricted browsing modes
     }
   })
+
+  const pageSize = computed(() =>
+    pageSizeCookie.value == null
+      ? DEFAULT_PAGE_SIZE
+      : parseStoredPageSize(pageSizeCookie.value),
+  )
+
+  const view = computed<ViewMode>(() =>
+    viewCookie.value == null
+      ? DEFAULT_VIEW_MODE
+      : parseStoredViewMode(viewCookie.value),
+  )
 
   const state = computed<StoreLocatorState>(() => {
     const q = route.query
@@ -180,10 +198,7 @@ export function useStoreFilters() {
 
   async function setPageSize(nextSize: number) {
     if (!(VALID_PAGE_SIZES as readonly number[]).includes(nextSize)) return
-    pageSize.value = nextSize
-    if (import.meta.client) {
-      safeWriteLocalStorage(PREFERENCE_STORAGE_KEYS.pageSize, String(nextSize))
-    }
+    pageSizeCookie.value = nextSize
     if (state.value.page > 1) {
       await updateQuery({ page: 1 }, true)
     }
@@ -191,10 +206,7 @@ export function useStoreFilters() {
 
   function setView(nextView: ViewMode) {
     if (!(VALID_VIEW_MODES as readonly string[]).includes(nextView)) return
-    view.value = nextView
-    if (import.meta.client) {
-      safeWriteLocalStorage(PREFERENCE_STORAGE_KEYS.viewMode, nextView)
-    }
+    viewCookie.value = nextView
   }
 
   async function resetFilters() {
