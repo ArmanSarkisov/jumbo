@@ -126,6 +126,15 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
     await mapRegion.getByRole('button', { name: 'Zoom out' }).click()
     const scrollAfter = await page.evaluate(() => window.scrollY)
     expect(scrollAfter).toBe(scrollBefore)
+
+    // Clicking a store pin directly on the map highlights its card in the list,
+    // and closing the popup clears the highlight.
+    await gotoHydrated(page, '/en-NL?q=3126&at=2026-01-12T11:00:00Z')
+    await expect(page.locator('.jumbo-map-pin')).toHaveCount(1)
+    await page.locator('.jumbo-map-pin').first().click()
+    await expect(page.locator('article[data-store-id="3126"]')).toHaveClass(/ring-\[#FDC513\]/)
+    await page.locator('.leaflet-popup-close-button').click()
+    await expect(page.locator('article[data-store-id="3126"]')).not.toHaveClass(/ring-\[#FDC513\]/)
   })
 
   test('displays error state and recovers cleanly on retry when GraphQL fails', async ({

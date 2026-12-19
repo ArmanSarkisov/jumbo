@@ -15,6 +15,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   selectStore: [storeId: string]
+  focusStore: [storeId: string]
   clearSelection: []
 }>()
 
@@ -34,6 +35,7 @@ let mapInstance: L.Map | null = null
 let markersLayer: L.LayerGroup | null = null
 const markerById = new Map<string, { marker: L.Marker; pin: StoreMapPinItem }>()
 let isRenderingMarkers = false
+let internalSelectionId: string | null = null
 
 const omittedCount = computed(() =>
   Math.max(0, props.totalMatchingCount - props.pins.length),
@@ -132,6 +134,10 @@ function renderMarkers(fitView: boolean) {
 
     marker.bindPopup(buildPopupHtml(pin))
     marker.on('popupopen', (event) => {
+      if (!isRenderingMarkers && props.selectedStoreId !== pin.storeId) {
+        internalSelectionId = pin.storeId
+        emit('focusStore', pin.storeId)
+      }
       const popupEl = event.popup.getElement()
       const btn = popupEl?.querySelector<HTMLButtonElement>('[data-open-store-id]')
       if (btn) {
@@ -321,8 +327,11 @@ watch(
       if (nextEntry && icon) {
         nextEntry.marker.setIcon(icon)
       }
-      focusSelectedPin(nextId)
+      if (nextId !== internalSelectionId) {
+        focusSelectedPin(nextId)
+      }
     }
+    internalSelectionId = null
   },
 )
 

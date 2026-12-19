@@ -223,6 +223,18 @@ function handleFocusOnMap(store: StoreCardItem) {
   }
 }
 
+function handleMapPinFocus(storeId: string) {
+  selectedStoreId.value = storeId
+  if (import.meta.client && state.value.view === 'split') {
+    nextTick(() => {
+      const card = document.querySelector<HTMLElement>(
+        `article[data-store-id="${CSS.escape(storeId)}"]`,
+      )
+      card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    })
+  }
+}
+
 function handleRetry() {
   refreshStores()
   if (showMap.value) {
@@ -424,6 +436,7 @@ const gridColumnsClass = computed(() =>
             :selected-store-id="selectedStoreId"
             :height-class="state.view === 'map' ? 'h-[620px]' : 'h-[480px] lg:h-[620px]'"
             @select-store="openStoreDetailsById"
+            @focus-store="handleMapPinFocus"
             @clear-selection="selectedStoreId = null"
           />
           <template #fallback>
