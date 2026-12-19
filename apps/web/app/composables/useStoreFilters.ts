@@ -1,3 +1,8 @@
+import {
+  BOOLEAN_FILTER_KEYS,
+  VALID_LOCATION_TYPES,
+  type BooleanFilterKey,
+} from '~/constants/storeFilters'
 import type { LocationType, StoreFilterInput } from '~/graphql/generated/graphql'
 import {
   DEFAULT_PAGE_SIZE,
@@ -11,28 +16,12 @@ import {
   type ViewMode,
 } from '~/utils/preferences'
 
-export type BooleanFilterKey =
-  | 'openNow'
-  | 'freeParking'
-  | 'homeDelivery'
-  | 'collection'
-  | 'selfScan'
-  | 'wifi'
-  | 'flowers'
-  | 'liquorService'
+export type { BooleanFilterKey }
 
-export interface StoreLocatorState {
+export interface StoreLocatorState extends Record<BooleanFilterKey, boolean> {
   query: string
   city: string
-  openNow: boolean
   locationType: LocationType | ''
-  freeParking: boolean
-  homeDelivery: boolean
-  collection: boolean
-  selfScan: boolean
-  wifi: boolean
-  flowers: boolean
-  liquorService: boolean
   page: number
   pageSize: number
   view: ViewMode
@@ -40,15 +29,6 @@ export interface StoreLocatorState {
 }
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365
-
-const VALID_LOCATION_TYPES = new Set<LocationType>([
-  'SUPERMARKET',
-  'SUPERMARKET_PICK_UP_POINT',
-  'PICK_UP_POINT',
-  'SPK',
-  'VIRTUAL',
-  'HUB',
-])
 
 function parseBool(value: unknown): boolean {
   return value === 'true' || value === '1'
@@ -125,18 +105,15 @@ export function useStoreFilters() {
 
     const atParam = parseString(q.at).trim()
 
+    const booleanFlags = Object.fromEntries(
+      BOOLEAN_FILTER_KEYS.map((key) => [key, parseBool(q[key])]),
+    ) as Record<BooleanFilterKey, boolean>
+
     return {
+      ...booleanFlags,
       query: parseString(q.q),
       city: parseString(q.city),
-      openNow: parseBool(q.openNow),
       locationType,
-      freeParking: parseBool(q.freeParking),
-      homeDelivery: parseBool(q.homeDelivery),
-      collection: parseBool(q.collection),
-      selfScan: parseBool(q.selfScan),
-      wifi: parseBool(q.wifi),
-      flowers: parseBool(q.flowers),
-      liquorService: parseBool(q.liquorService),
       page,
       pageSize: pageSize.value,
       view: view.value,
@@ -149,15 +126,10 @@ export function useStoreFilters() {
     const filter: StoreFilterInput = {}
     if (s.query.trim()) filter.query = s.query.trim()
     if (s.city.trim()) filter.city = s.city.trim()
-    if (s.openNow) filter.openNow = true
     if (s.locationType) filter.locationTypes = [s.locationType]
-    if (s.freeParking) filter.freeParking = true
-    if (s.homeDelivery) filter.homeDelivery = true
-    if (s.collection) filter.collection = true
-    if (s.selfScan) filter.selfScan = true
-    if (s.wifi) filter.wifi = true
-    if (s.flowers) filter.flowers = true
-    if (s.liquorService) filter.liquorService = true
+    for (const key of BOOLEAN_FILTER_KEYS) {
+      if (s[key]) filter[key] = true
+    }
     return filter
   })
 
@@ -166,15 +138,10 @@ export function useStoreFilters() {
     let count = 0
     if (s.query.trim()) count += 1
     if (s.city.trim()) count += 1
-    if (s.openNow) count += 1
     if (s.locationType) count += 1
-    if (s.freeParking) count += 1
-    if (s.homeDelivery) count += 1
-    if (s.collection) count += 1
-    if (s.selfScan) count += 1
-    if (s.wifi) count += 1
-    if (s.flowers) count += 1
-    if (s.liquorService) count += 1
+    for (const key of BOOLEAN_FILTER_KEYS) {
+      if (s[key]) count += 1
+    }
     return count
   })
 
@@ -191,15 +158,10 @@ export function useStoreFilters() {
     const queryObj: Record<string, string> = {}
     if (next.query.trim()) queryObj.q = next.query.trim()
     if (next.city.trim()) queryObj.city = next.city.trim()
-    if (next.openNow) queryObj.openNow = 'true'
     if (next.locationType) queryObj.type = next.locationType
-    if (next.freeParking) queryObj.freeParking = 'true'
-    if (next.homeDelivery) queryObj.homeDelivery = 'true'
-    if (next.collection) queryObj.collection = 'true'
-    if (next.selfScan) queryObj.selfScan = 'true'
-    if (next.wifi) queryObj.wifi = 'true'
-    if (next.flowers) queryObj.flowers = 'true'
-    if (next.liquorService) queryObj.liquorService = 'true'
+    for (const key of BOOLEAN_FILTER_KEYS) {
+      if (next[key]) queryObj[key] = 'true'
+    }
     if (next.page > 1) queryObj.page = String(next.page)
     if (next.at) queryObj.at = next.at
 

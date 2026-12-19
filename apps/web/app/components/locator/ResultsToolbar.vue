@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Columns2, LayoutGrid, Map as MapIcon } from 'lucide-vue-next'
-import type { ViewMode } from '~/utils/preferences'
+import { VALID_PAGE_SIZES, type ViewMode } from '~/utils/preferences'
 
 defineProps<{
   totalCount: number
@@ -60,9 +60,9 @@ function handlePageSizeChange(rawValue: string) {
           bold
           @update:model-value="handlePageSizeChange"
         >
-          <option :value="12">12</option>
-          <option :value="24">24</option>
-          <option :value="48">48</option>
+          <option v-for="size in VALID_PAGE_SIZES" :key="size" :value="size">
+            {{ size }}
+          </option>
         </Select>
       </div>
 

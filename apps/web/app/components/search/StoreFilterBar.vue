@@ -1,20 +1,10 @@
 <script setup lang="ts">
-import {
-  Car,
-  Clock,
-  Flower2,
-  Package,
-  RotateCcw,
-  ScanLine,
-  Truck,
-  Wifi,
-  Wine,
-  X,
-} from 'lucide-vue-next'
+import { RotateCcw, X } from 'lucide-vue-next'
 import type { BooleanFilterKey, StoreLocatorState } from '~/composables/useStoreFilters'
+import { QUICK_FILTERS } from '~/constants/storeFilters'
 import type { LocationType, LocationTypeCount } from '~/graphql/generated/graphql'
 
-const props = defineProps<{
+defineProps<{
   state: StoreLocatorState
   activeFilterCount: number
   openNowCount?: number
@@ -30,58 +20,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const locationTypeSelectId = useId()
-
-const quickFilters = computed(() => [
-  {
-    key: 'openNow' as const,
-    label: t('filters.openNow'),
-    badge: props.openNowCount,
-    icon: Clock,
-    active: props.state.openNow,
-  },
-  {
-    key: 'freeParking' as const,
-    label: t('filters.freeParking'),
-    icon: Car,
-    active: props.state.freeParking,
-  },
-  {
-    key: 'homeDelivery' as const,
-    label: t('filters.homeDelivery'),
-    icon: Truck,
-    active: props.state.homeDelivery,
-  },
-  {
-    key: 'collection' as const,
-    label: t('filters.collection'),
-    icon: Package,
-    active: props.state.collection,
-  },
-  {
-    key: 'selfScan' as const,
-    label: t('filters.selfScan'),
-    icon: ScanLine,
-    active: props.state.selfScan,
-  },
-  {
-    key: 'wifi' as const,
-    label: t('filters.wifi'),
-    icon: Wifi,
-    active: props.state.wifi,
-  },
-  {
-    key: 'flowers' as const,
-    label: t('filters.flowers'),
-    icon: Flower2,
-    active: props.state.flowers,
-  },
-  {
-    key: 'liquorService' as const,
-    label: t('filters.liquorService'),
-    icon: Wine,
-    active: props.state.liquorService,
-  },
-])
 </script>
 
 <template>
@@ -123,24 +61,24 @@ const quickFilters = computed(() => [
     </div>
 
     <Button
-      v-for="chip in quickFilters"
+      v-for="chip in QUICK_FILTERS"
       :key="chip.key"
       variant="chip"
       size="sm"
-      :active="chip.active"
-      :aria-pressed="chip.active"
+      :active="state[chip.key]"
+      :aria-pressed="state[chip.key]"
       class="font-semibold"
       @click="emit('toggle', chip.key)"
     >
       <component :is="chip.icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span>{{ chip.label }}</span>
+      <span>{{ t(chip.labelKey) }}</span>
       <Badge
-        v-if="chip.badge != null"
-        :variant="chip.active ? 'dark' : 'muted'"
+        v-if="chip.showsOpenNowCount && openNowCount != null"
+        :variant="state[chip.key] ? 'dark' : 'muted'"
         size="xs"
         class="ml-0.5 px-1.5"
       >
-        {{ chip.badge }}
+        {{ openNowCount }}
       </Badge>
     </Button>
 

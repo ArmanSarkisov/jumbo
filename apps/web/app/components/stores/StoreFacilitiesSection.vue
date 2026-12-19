@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Car, Package } from 'lucide-vue-next'
+import { FACILITY_KEYS } from '~/constants/storeDetails'
 import type { StoreCardItem } from '~/utils/liveStoreStatus'
 
 const props = defineProps<{
@@ -8,23 +9,9 @@ const props = defineProps<{
 
 const { t } = useI18n()
 
-const enabledFlags = computed(() => {
-  const f = props.facilities
-  const candidates: Array<{ key: string; enabled: boolean }> = [
-    { key: 'selfScan', enabled: f.selfScan },
-    { key: 'selfCheckout', enabled: f.selfCheckout },
-    { key: 'wifi', enabled: f.wifi },
-    { key: 'flowers', enabled: f.flowers },
-    { key: 'liquorService', enabled: f.liquorService },
-    { key: 'pharmacy', enabled: f.pharmacy },
-    { key: 'postOffice', enabled: f.postOffice },
-    { key: 'photoService', enabled: f.photoService },
-    { key: 'dryCleaning', enabled: f.dryCleaning },
-    { key: 'kitchen', enabled: f.kitchen },
-    { key: 'cookingStudio', enabled: f.cookingStudio },
-  ]
-  return candidates.filter((item) => item.enabled)
-})
+const enabledFlags = computed(() =>
+  FACILITY_KEYS.filter((key) => props.facilities[key]),
+)
 </script>
 
 <template>
@@ -49,13 +36,13 @@ const enabledFlags = computed(() => {
       class="flex flex-wrap gap-2"
     >
       <Badge
-        v-for="flag in enabledFlags"
-        :key="flag.key"
+        v-for="flagKey in enabledFlags"
+        :key="flagKey"
         as="li"
         variant="outline"
         class="px-3"
       >
-        {{ t(`facilities.${flag.key}`) }}
+        {{ t(`facilities.${flagKey}`) }}
       </Badge>
     </ul>
     <p v-else class="text-xs text-[#525252]">

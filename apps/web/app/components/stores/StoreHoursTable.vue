@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ORDERED_DAYS } from '~/constants/storeDetails'
 import type { DayOfWeek } from '~/graphql/generated/graphql'
 import type { StoreCardItem } from '~/utils/liveStoreStatus'
 
@@ -9,21 +10,6 @@ defineProps<{
 }>()
 
 const { t } = useI18n()
-
-type OpeningHoursDayKey = Exclude<keyof StoreCardItem['openingHours'], '__typename'>
-
-const orderedDays: ReadonlyArray<{
-  key: OpeningHoursDayKey
-  enumValue: DayOfWeek
-}> = [
-  { key: 'monday', enumValue: 'MONDAY' },
-  { key: 'tuesday', enumValue: 'TUESDAY' },
-  { key: 'wednesday', enumValue: 'WEDNESDAY' },
-  { key: 'thursday', enumValue: 'THURSDAY' },
-  { key: 'friday', enumValue: 'FRIDAY' },
-  { key: 'saturday', enumValue: 'SATURDAY' },
-  { key: 'sunday', enumValue: 'SUNDAY' },
-]
 </script>
 
 <template>
@@ -44,7 +30,7 @@ const orderedDays: ReadonlyArray<{
         </thead>
         <tbody class="divide-y divide-[#EFEFEF]">
           <tr
-            v-for="day in orderedDays"
+            v-for="day in ORDERED_DAYS"
             :key="day.key"
             :class="
               todayDay === day.enumValue
