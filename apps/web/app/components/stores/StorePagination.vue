@@ -30,15 +30,15 @@ const tokens = computed(() => buildPaginationTokens(props.page, props.totalPages
 
     <ul role="list" class="flex flex-wrap items-center gap-1.5">
       <li>
-        <button
-          type="button"
+        <Button
+          variant="outline"
           :disabled="!hasPreviousPage"
-          class="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-xl border border-[#D4D4D4] bg-white px-3 py-2 text-sm font-bold text-[#1A1A1A] transition-colors hover:border-[#1A1A1A] hover:bg-[#FEF8E1] disabled:cursor-not-allowed disabled:opacity-45"
+          class="text-sm"
           @click="emit('changePage', page - 1)"
         >
           <ChevronLeft class="h-4 w-4" aria-hidden="true" />
           <span>{{ t('pagination.previous') }}</span>
-        </button>
+        </Button>
       </li>
 
       <li v-for="(token, index) in tokens" :key="`${token}-${index}`">
@@ -49,33 +49,29 @@ const tokens = computed(() => buildPaginationTokens(props.page, props.totalPages
         >
           …
         </span>
-        <button
+        <Button
           v-else
-          type="button"
+          variant="outline"
+          :active="token === page"
           :aria-current="token === page ? 'page' : undefined"
           :aria-label="t('pagination.goToPage', { page: token })"
-          class="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-xl border px-3 py-2 text-sm font-bold transition-colors"
-          :class="
-            token === page
-              ? 'border-[#1A1A1A] bg-[#1A1A1A] text-[#FDC513]'
-              : 'border-[#D4D4D4] bg-white text-[#1A1A1A] hover:border-[#1A1A1A] hover:bg-[#FEF8E1]'
-          "
+          class="min-w-10 text-sm"
           @click="emit('changePage', token)"
         >
           {{ token }}
-        </button>
+        </Button>
       </li>
 
       <li>
-        <button
-          type="button"
+        <Button
+          variant="outline"
           :disabled="!hasNextPage"
-          class="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-xl border border-[#D4D4D4] bg-white px-3 py-2 text-sm font-bold text-[#1A1A1A] transition-colors hover:border-[#1A1A1A] hover:bg-[#FEF8E1] disabled:cursor-not-allowed disabled:opacity-45"
+          class="text-sm"
           @click="emit('changePage', page + 1)"
         >
           <span>{{ t('pagination.next') }}</span>
           <ChevronRight class="h-4 w-4" aria-hidden="true" />
-        </button>
+        </Button>
       </li>
     </ul>
   </nav>

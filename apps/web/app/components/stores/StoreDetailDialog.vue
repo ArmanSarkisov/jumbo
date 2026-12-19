@@ -187,9 +187,9 @@ onBeforeUnmount(() => {
       <div class="flex items-start justify-between gap-4 border-b border-[#E5E5E5] bg-[#FDC513] px-6 py-5">
         <div class="min-w-0">
           <div class="mb-1.5 flex flex-wrap items-center gap-2">
-            <span class="rounded-md bg-[#1A1A1A] px-2.5 py-0.5 text-xs font-bold text-[#FDC513]">
+            <Badge variant="dark" shape="rounded">
               {{ t(`locationTypes.${store.facilities.locationType}`) }}
-            </span>
+            </Badge>
             <span class="text-xs font-bold text-[#1A1A1A]/80">
               {{ t('detail.storeIdLabel', { id: store.storeId }) }} ·
               {{ t('detail.complexNumberLabel', { number: store.complexNumber }) }}
@@ -200,42 +200,44 @@ onBeforeUnmount(() => {
           </h1>
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon"
           autofocus
           :aria-label="t('a11y.closeDialog')"
-          class="inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[#1A1A1A]/10 text-[#1A1A1A] transition-colors hover:bg-[#1A1A1A] hover:text-[#FDC513]"
+          class="shrink-0 bg-[#1A1A1A]/10 hover:bg-[#1A1A1A] hover:text-[#FDC513]"
           @click="closeDialog"
         >
           <X class="h-5 w-5" aria-hidden="true" />
-        </button>
+        </Button>
       </div>
 
       <!-- Dialog Body -->
       <div class="space-y-6 overflow-y-auto px-6 py-5">
         <!-- Status + Address -->
         <div class="grid gap-4 sm:grid-cols-2">
-          <div class="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-4">
+          <Card variant="muted" padding="sm">
             <h2 class="mb-2 text-xs font-bold uppercase tracking-wider text-[#525252]">
               {{ t('detail.openingHours') }}
             </h2>
             <StoreStatusBadge :status="store.openingStatus" />
-          </div>
+          </Card>
 
-          <div class="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-4">
+          <Card variant="muted" padding="sm">
             <div class="mb-2 flex items-center justify-between gap-2">
               <h2 class="text-xs font-bold uppercase tracking-wider text-[#525252]">
                 {{ t('detail.address') }}
               </h2>
-              <button
-                type="button"
-                class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold text-[#1A1A1A] transition-colors hover:bg-black/5"
+              <Button
+                variant="ghost"
+                size="xs"
+                class="min-h-7 px-2 py-0.5"
                 @click="copyAddress"
               >
                 <Check v-if="copiedAddress" class="h-3.5 w-3.5 text-[#146C2E]" aria-hidden="true" />
                 <Copy v-else class="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{{ copiedAddress ? t('detail.copied') : t('detail.copyAddress') }}</span>
-              </button>
+              </Button>
             </div>
             <address class="text-sm not-italic text-[#1A1A1A]">
               <span class="block font-semibold">{{ store.address.formattedStreet }}</span>
@@ -246,7 +248,7 @@ onBeforeUnmount(() => {
                 {{ store.address.state }}, {{ store.address.countryCode }}
               </span>
             </address>
-          </div>
+          </Card>
         </div>
 
         <!-- Coordinate Data Quality Note (when applicable) -->
@@ -293,12 +295,14 @@ onBeforeUnmount(() => {
                 >
                   <th scope="row" class="px-4 py-2.5 font-semibold">
                     <span>{{ t(`days.${day.enumValue}`) }}</span>
-                    <span
+                    <Badge
                       v-if="store.openingStatus.todayDay === day.enumValue"
-                      class="ml-2 rounded-full bg-[#1A1A1A] px-2 py-0.5 text-[10px] font-bold uppercase text-[#FDC513]"
+                      variant="dark"
+                      size="xs"
+                      class="ml-2 text-[10px] uppercase"
                     >
                       {{ t('detail.todayBadge') }}
-                    </span>
+                    </Badge>
                   </th>
                   <td class="px-4 py-2.5 text-right tabular-nums">
                     <template v-if="store.openingHours[day.key]">
@@ -348,27 +352,29 @@ onBeforeUnmount(() => {
             {{ t('detail.facilitiesTitle') }}
           </h2>
           <div class="mb-3 flex flex-wrap gap-2">
-            <span class="inline-flex items-center gap-1.5 rounded-full bg-[#FEF8E1] px-3 py-1 text-xs font-bold text-[#1A1A1A]">
+            <Badge variant="brand" class="px-3">
               <Car class="h-3.5 w-3.5" aria-hidden="true" />
               {{ t(`parkingTypes.${store.facilities.parking}`) }}
-            </span>
-            <span class="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F5] px-3 py-1 text-xs font-semibold text-[#1A1A1A]">
+            </Badge>
+            <Badge variant="neutral" class="px-3 font-semibold">
               <Package class="h-3.5 w-3.5" aria-hidden="true" />
               {{ t(`pickUpTypes.${store.facilities.pickUpType}`) }}
-            </span>
+            </Badge>
           </div>
           <ul
             v-if="facilityFlags.length > 0"
             role="list"
             class="flex flex-wrap gap-2"
           >
-            <li
+            <Badge
               v-for="flag in facilityFlags"
               :key="flag.key"
-              class="rounded-full border border-[#E5E5E5] bg-white px-3 py-1 text-xs font-semibold text-[#1A1A1A]"
+              as="li"
+              variant="outline"
+              class="px-3"
             >
               {{ t(`facilities.${flag.key}`) }}
-            </li>
+            </Badge>
           </ul>
           <p v-else class="text-xs text-[#525252]">
             {{ t('detail.noExtraFacilities') }}
@@ -378,29 +384,30 @@ onBeforeUnmount(() => {
 
       <!-- Dialog Footer Actions -->
       <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#E5E5E5] bg-[#FAFAFA] px-6 py-4">
-        <button
+        <Button
           v-if="store.coordinates"
-          type="button"
-          class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-[#D4D4D4] bg-white px-4 py-2 text-sm font-bold text-[#1A1A1A] transition-colors hover:border-[#1A1A1A]"
+          variant="outline"
+          class="px-4 text-sm"
           @click="handleShowOnMap"
         >
           <MapPin class="h-4 w-4" aria-hidden="true" />
           <span>{{ t('card.showOnMap') }}</span>
-        </button>
+        </Button>
 
-        <a
+        <Button
           v-if="store.websiteUrl"
+          variant="dark"
           :href="store.websiteUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#1A1A1A] px-4 py-2 text-sm font-bold text-[#FDC513] no-underline transition-colors hover:bg-[#2C2C2C]"
+          class="px-4 text-sm"
         >
           <span>
             {{ t('card.visitWebsite') }}
             <span class="visually-hidden">{{ t('a11y.opensInNewTab') }}</span>
           </span>
           <ExternalLink class="h-4 w-4" aria-hidden="true" />
-        </a>
+        </Button>
       </div>
     </div>
   </dialog>

@@ -405,14 +405,14 @@ onBeforeUnmount(() => {
         </span>
       </div>
 
-      <button
-        type="button"
-        class="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#D4D4D4] bg-white px-2.5 py-1 text-xs font-bold text-[#1A1A1A] transition-colors hover:border-[#1A1A1A]"
+      <Button
+        variant="outline"
+        size="xs"
         @click="handleResetView"
       >
         <LocateFixed class="h-3.5 w-3.5" aria-hidden="true" />
         <span>{{ t('map.resetBounds') }}</span>
-      </button>
+      </Button>
     </div>
 
     <div class="relative w-full" :class="heightClass || 'h-[520px]'">

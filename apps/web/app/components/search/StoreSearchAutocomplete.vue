@@ -173,13 +173,15 @@ function handleClear() {
           </button>
         </div>
 
-        <button
+        <Button
           type="submit"
-          class="inline-flex min-h-12 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1A1A1A] px-5 text-sm font-bold text-[#FDC513] shadow-xs transition-colors hover:bg-[#2C2C2C] sm:px-6 sm:text-base"
+          variant="dark"
+          size="lg"
+          class="shrink-0 shadow-xs"
         >
           <Search class="h-4 w-4" aria-hidden="true" />
           <span>{{ t('search.submit') }}</span>
-        </button>
+        </Button>
       </ComboboxAnchor>
 
       <ComboboxContent
@@ -217,12 +219,9 @@ function handleClear() {
                   <MapPin class="h-4 w-4 shrink-0 text-[#1A1A1A]" aria-hidden="true" />
                   <span>{{ item.label }}</span>
                 </span>
-                <span
-                  v-if="item.matchCount != null"
-                  class="rounded-full bg-[#F5F5F5] px-2.5 py-0.5 text-xs font-semibold text-[#525252]"
-                >
+                <Badge v-if="item.matchCount != null" variant="muted">
                   {{ t('search.storeCount', item.matchCount) }}
-                </span>
+                </Badge>
               </ComboboxItem>
             </ComboboxGroup>
 

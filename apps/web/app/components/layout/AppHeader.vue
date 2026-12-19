@@ -53,21 +53,21 @@ const availableLocales = computed(() =>
           class="inline-flex items-center rounded-full border border-[#1A1A1A]/20 bg-white/90 p-0.5 shadow-2xs"
         >
           <Globe class="ml-2 mr-1 h-4 w-4 text-[#1A1A1A]/70" aria-hidden="true" />
-          <NuxtLink
+          <Button
             v-for="loc in availableLocales"
             :key="loc.code"
+            variant="ghost"
+            size="xs"
+            pill
+            :active="locale === loc.code"
             :to="switchLocalePath(loc.code)"
             :aria-current="locale === loc.code ? 'true' : undefined"
             :lang="loc.code"
-            class="inline-flex min-h-8 min-w-10 items-center justify-center rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide no-underline transition-colors"
-            :class="
-              locale === loc.code
-                ? 'bg-[#1A1A1A] text-[#FDC513]'
-                : 'text-[#1A1A1A] hover:bg-[#FDC513]/30'
-            "
+            class="min-w-10 uppercase tracking-wide"
+            :class="locale === loc.code ? '' : 'hover:bg-[#FDC513]/30'"
           >
             {{ loc.shortLabel }}
-          </NuxtLink>
+          </Button>
         </div>
       </nav>
     </div>

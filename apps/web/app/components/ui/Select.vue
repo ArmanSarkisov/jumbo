@@ -1,0 +1,54 @@
+<script setup lang="ts">
+import { ChevronDown } from 'lucide-vue-next'
+
+const props = withDefaults(
+  defineProps<{
+    id?: string
+    modelValue: string | number
+    shape?: 'pill' | 'rounded'
+    bold?: boolean
+  }>(),
+  {
+    id: undefined,
+    shape: 'rounded',
+    bold: false,
+  },
+)
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string]
+}>()
+
+function handleChange(event: Event) {
+  const select = event.target as HTMLSelectElement
+  emit('update:modelValue', select.value)
+}
+
+const selectClasses = computed(() => [
+  props.shape === 'pill' ? 'rounded-full pl-3.5 pr-9 py-1.5' : 'rounded-xl pl-3 pr-8 py-1',
+  props.bold ? 'font-bold' : 'font-semibold',
+])
+
+const iconRightClass = computed(() =>
+  props.shape === 'pill' ? 'right-3' : 'right-2.5',
+)
+</script>
+
+<template>
+  <div class="relative inline-flex items-center">
+    <select
+      :id="id"
+      :value="modelValue"
+      class="min-h-9 cursor-pointer appearance-none border border-[#D4D4D4] bg-white text-xs text-[#1A1A1A] transition-colors hover:border-[#1A1A1A]"
+      :class="selectClasses"
+      @change="handleChange"
+    >
+      <slot />
+    </select>
+    <ChevronDown
+      class="pointer-events-none absolute h-3.5 w-3.5 text-[#525252]"
+      :class="iconRightClass"
+      aria-hidden="true"
+    />
+  </div>
+</template>

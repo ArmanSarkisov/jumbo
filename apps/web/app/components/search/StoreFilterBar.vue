@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   Car,
-  ChevronDown,
   Clock,
   Flower2,
   Package,
@@ -93,11 +92,6 @@ const quickFilters = computed(() => [
     active: props.state.liquorService,
   },
 ])
-
-function handleTypeChange(event: Event) {
-  const select = event.target as HTMLSelectElement
-  emit('changeLocationType', select.value as LocationType | '')
-}
 </script>
 
 <template>
@@ -107,25 +101,25 @@ function handleTypeChange(event: Event) {
     class="flex flex-wrap items-center gap-2"
   >
     <div v-if="state.city" class="inline-flex">
-      <button
-        type="button"
-        class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[#1A1A1A] px-3.5 py-1.5 text-xs font-bold text-[#FDC513] transition-colors hover:bg-[#2C2C2C]"
+      <Button
+        variant="chip-dark"
+        size="sm"
         @click="emit('clearCity')"
       >
         <span>{{ t('filters.cityChip', { city: state.city }) }}</span>
         <X class="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
+      </Button>
     </div>
 
-    <div class="relative inline-flex items-center">
+    <div class="inline-flex items-center">
       <label :for="locationTypeSelectId" class="visually-hidden">
         {{ t('filters.allTypes') }}
       </label>
-      <select
+      <Select
         :id="locationTypeSelectId"
-        :value="state.locationType"
-        class="min-h-9 cursor-pointer appearance-none rounded-full border border-[#D4D4D4] bg-white py-1.5 pl-3.5 pr-9 text-xs font-semibold text-[#1A1A1A] transition-colors hover:border-[#1A1A1A]"
-        @change="handleTypeChange"
+        :model-value="state.locationType"
+        shape="pill"
+        @update:model-value="emit('changeLocationType', $event as LocationType | '')"
       >
         <option value="">{{ t('filters.allTypes') }}</option>
         <option
@@ -135,45 +129,41 @@ function handleTypeChange(event: Event) {
         >
           {{ t(`locationTypes.${item.locationType}`) }} ({{ item.count }})
         </option>
-      </select>
-      <ChevronDown
-        class="pointer-events-none absolute right-3 h-3.5 w-3.5 text-[#525252]"
-        aria-hidden="true"
-      />
+      </Select>
     </div>
 
-    <button
+    <Button
       v-for="chip in quickFilters"
       :key="chip.key"
-      type="button"
+      variant="chip"
+      size="sm"
+      :active="chip.active"
       :aria-pressed="chip.active"
-      class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors"
-      :class="
-        chip.active
-          ? 'border-[#1A1A1A] bg-[#FDC513] text-[#1A1A1A] shadow-2xs'
-          : 'border-[#D4D4D4] bg-white text-[#1A1A1A] hover:border-[#1A1A1A] hover:bg-[#FEF8E1]'
-      "
+      class="font-semibold"
       @click="emit('toggle', chip.key)"
     >
       <component :is="chip.icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span>{{ chip.label }}</span>
-      <span
+      <Badge
         v-if="chip.badge != null"
-        class="ml-0.5 rounded-full px-1.5 py-0.2 text-[11px] font-bold"
-        :class="chip.active ? 'bg-[#1A1A1A] text-[#FDC513]' : 'bg-[#F5F5F5] text-[#525252]'"
+        :variant="chip.active ? 'dark' : 'muted'"
+        size="xs"
+        class="ml-0.5 px-1.5"
       >
         {{ chip.badge }}
-      </span>
-    </button>
+      </Badge>
+    </Button>
 
-    <button
+    <Button
       v-if="activeFilterCount > 0"
-      type="button"
-      class="ml-auto inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-3 py-1.5 text-xs font-bold text-[#1A1A1A] underline underline-offset-2 transition-colors hover:bg-black/5"
+      variant="ghost"
+      size="sm"
+      pill
+      class="ml-auto underline underline-offset-2"
       @click="emit('reset')"
     >
       <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
       <span>{{ t('filters.reset') }}</span>
-    </button>
+    </Button>
   </div>
 </template>

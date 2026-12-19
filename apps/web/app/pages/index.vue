@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { calculateOpeningStatus, parseAtOverrideMs } from '@jumbo/opening-hours'
-import { ChevronDown, Columns2, LayoutGrid, Map as MapIcon, WifiOff } from 'lucide-vue-next'
+import { Columns2, LayoutGrid, Map as MapIcon, WifiOff } from 'lucide-vue-next'
 import type { StoreMapPinItem } from '~/components/map/StoreMap.client.vue'
 import type { StoreCardItem } from '~/components/stores/StoreCard.vue'
 import {
@@ -442,9 +442,8 @@ function handlePageChange(nextPage: number) {
   }
 }
 
-function handlePageSizeChange(event: Event) {
-  const select = event.target as HTMLSelectElement
-  const nextSize = Number.parseInt(select.value, 10)
+function handlePageSizeChange(rawValue: string) {
+  const nextSize = Number.parseInt(rawValue, 10)
   setPageSize(nextSize)
 }
 
@@ -594,12 +593,13 @@ const gridColumnsClass = computed(() =>
             {{ t('states.emptyTitle') }}
           </template>
         </p>
-        <span
+        <Badge
           v-if="effectiveOpenNowCount != null && activeFilterCount === 0"
-          class="rounded-full bg-[#E8F5EC] px-2.5 py-0.5 text-xs font-bold text-[#146C2E]"
+          variant="open"
+          class="py-0.5"
         >
           {{ t('view.openNowSummary', { count: effectiveOpenNowCount }) }}
-        </span>
+        </Badge>
       </div>
 
       <div class="flex flex-wrap items-center gap-3">
@@ -608,22 +608,16 @@ const gridColumnsClass = computed(() =>
           <label :for="pageSizeSelectId" class="text-xs font-semibold text-[#525252]">
             {{ t('view.perPage') }}
           </label>
-          <div class="relative inline-flex items-center">
-            <select
-              :id="pageSizeSelectId"
-              :value="state.pageSize"
-              class="min-h-9 cursor-pointer appearance-none rounded-xl border border-[#D4D4D4] bg-white py-1 pl-3 pr-8 text-xs font-bold text-[#1A1A1A] transition-colors hover:border-[#1A1A1A]"
-              @change="handlePageSizeChange"
-            >
-              <option :value="12">12</option>
-              <option :value="24">24</option>
-              <option :value="48">48</option>
-            </select>
-            <ChevronDown
-              class="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-[#525252]"
-              aria-hidden="true"
-            />
-          </div>
+          <Select
+            :id="pageSizeSelectId"
+            :model-value="state.pageSize"
+            bold
+            @update:model-value="handlePageSizeChange"
+          >
+            <option :value="12">12</option>
+            <option :value="24">24</option>
+            <option :value="48">48</option>
+          </Select>
         </div>
 
         <!-- View Mode Switcher -->
@@ -632,50 +626,39 @@ const gridColumnsClass = computed(() =>
           :aria-label="t('a11y.viewModeSwitcher')"
           class="inline-flex items-center rounded-xl border border-[#D4D4D4] bg-white p-1"
         >
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
+            :active="state.view === 'list'"
             :aria-pressed="state.view === 'list'"
-            class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-colors"
-            :class="
-              state.view === 'list'
-                ? 'bg-[#1A1A1A] text-[#FDC513]'
-                : 'text-[#1A1A1A] hover:bg-[#F5F5F5]'
-            "
             @click="handleViewChange('list')"
           >
             <LayoutGrid class="h-3.5 w-3.5" aria-hidden="true" />
             <span>{{ t('view.list') }}</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
+            :active="state.view === 'split'"
             :aria-pressed="state.view === 'split'"
-            class="hidden min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-colors lg:inline-flex"
-            :class="
-              state.view === 'split'
-                ? 'bg-[#1A1A1A] text-[#FDC513]'
-                : 'text-[#1A1A1A] hover:bg-[#F5F5F5]'
-            "
+            class="hidden lg:inline-flex"
             @click="handleViewChange('split')"
           >
             <Columns2 class="h-3.5 w-3.5" aria-hidden="true" />
             <span>{{ t('view.split') }}</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
+            :active="state.view === 'map'"
             :aria-pressed="state.view === 'map'"
-            class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-colors"
-            :class="
-              state.view === 'map'
-                ? 'bg-[#1A1A1A] text-[#FDC513]'
-                : 'text-[#1A1A1A] hover:bg-[#F5F5F5]'
-            "
             @click="handleViewChange('map')"
           >
             <MapIcon class="h-3.5 w-3.5" aria-hidden="true" />
             <span>{{ t('view.map') }}</span>
-          </button>
+          </Button>
         </div>
       </div>
     </div>
