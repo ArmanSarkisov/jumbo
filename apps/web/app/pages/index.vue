@@ -182,13 +182,21 @@ function handleViewChange(view: ViewMode) {
   setView(view)
 }
 
+watch(showMap, (mapVisible) => {
+  if (!mapVisible) {
+    selectedStoreId.value = null
+  }
+})
+
+watch(storesQueryKey, () => {
+  selectedStoreId.value = null
+})
+
 function openStoreDetails(store: StoreCardItem) {
-  selectedStoreId.value = store.storeId
   detailStore.value = store
 }
 
 async function openStoreDetailsById(storeId: string) {
-  selectedStoreId.value = storeId
   const localMatch = stores.value.find((item) => item.storeId === storeId)
   if (localMatch) {
     detailStore.value = localMatch
@@ -386,7 +394,7 @@ const gridColumnsClass = computed(() =>
           :stores="stores"
           :pending="storesPending"
           :error="storesError ?? null"
-          :selected-store-id="selectedStoreId"
+          :selected-store-id="showMap ? selectedStoreId : null"
           :columns-class="gridColumnsClass"
           @open-details="openStoreDetails"
           @focus-on-map="handleFocusOnMap"
@@ -416,6 +424,7 @@ const gridColumnsClass = computed(() =>
             :selected-store-id="selectedStoreId"
             :height-class="state.view === 'map' ? 'h-[620px]' : 'h-[480px] lg:h-[620px]'"
             @select-store="openStoreDetailsById"
+            @clear-selection="selectedStoreId = null"
           />
           <template #fallback>
             <div

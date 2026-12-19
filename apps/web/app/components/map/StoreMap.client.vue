@@ -15,6 +15,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   selectStore: [storeId: string]
+  clearSelection: []
 }>()
 
 const { t } = useI18n()
@@ -31,7 +32,8 @@ const NL_MAX_ZOOM = 19
 let leafletRef: typeof L | null = null
 let mapInstance: L.Map | null = null
 let markersLayer: L.LayerGroup | null = null
-const markerById = new Map<string, L.Marker>()
+const markerById = new Map<string, { marker: L.Marker; pin: StoreMapPinItem }>()
+let isRenderingMarkers = false
 
 const omittedCount = computed(() =>
   Math.max(0, props.totalMatchingCount - props.pins.length),
@@ -115,6 +117,7 @@ function buildPopupHtml(pin: StoreMapPinItem): string {
 function renderMarkers(fitView: boolean) {
   if (!leafletRef || !mapInstance || !markersLayer) return
 
+  isRenderingMarkers = true
   markersLayer.clearLayers()
   markerById.clear()
 
@@ -135,15 +138,30 @@ function renderMarkers(fitView: boolean) {
         btn.onclick = () => emit('selectStore', pin.storeId)
       }
     })
+    marker.on('popupclose', () => {
+      if (!isRenderingMarkers && props.selectedStoreId === pin.storeId) {
+        emit('clearSelection')
+      }
+    })
 
     markersLayer.addLayer(marker)
-    markerById.set(pin.storeId, marker)
+    markerById.set(pin.storeId, { marker, pin })
     coords.push([pin.latitude, pin.longitude])
   }
+
+  isRenderingMarkers = false
 
   if (fitView) {
     fitBoundsToPins(coords)
   }
+}
+
+function handleResetView() {
+  mapInstance?.closePopup()
+  if (props.selectedStoreId) {
+    emit('clearSelection')
+  }
+  fitBoundsToPins()
 }
 
 function fitBoundsToPins(coords?: Array<[number, number]>) {
@@ -165,8 +183,9 @@ function fitBoundsToPins(coords?: Array<[number, number]>) {
 
 function focusSelectedPin(storeId: string) {
   if (!mapInstance || !markersLayer) return
-  const marker = markerById.get(storeId)
-  if (!marker) return
+  const entry = markerById.get(storeId)
+  if (!entry) return
+  const { marker } = entry
 
   const openMarker = () => {
     mapInstance?.setView(marker.getLatLng(), Math.max(mapInstance.getZoom(), 14), {
@@ -288,9 +307,20 @@ watch(
 
 watch(
   () => props.selectedStoreId,
-  (nextId) => {
-    renderMarkers(false)
+  (nextId, prevId) => {
+    if (prevId) {
+      const prevEntry = markerById.get(prevId)
+      const icon = prevEntry ? createPinIcon(prevEntry.pin.isOpen, false) : undefined
+      if (prevEntry && icon) {
+        prevEntry.marker.setIcon(icon)
+      }
+    }
     if (nextId) {
+      const nextEntry = markerById.get(nextId)
+      const icon = nextEntry ? createPinIcon(nextEntry.pin.isOpen, true) : undefined
+      if (nextEntry && icon) {
+        nextEntry.marker.setIcon(icon)
+      }
       focusSelectedPin(nextId)
     }
   },
@@ -324,7 +354,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         class="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#D4D4D4] bg-white px-2.5 py-1 text-xs font-bold text-[#1A1A1A] transition-colors hover:border-[#1A1A1A]"
-        @click="fitBoundsToPins()"
+        @click="handleResetView"
       >
         <LocateFixed class="h-3.5 w-3.5" aria-hidden="true" />
         <span>{{ t('map.resetBounds') }}</span>

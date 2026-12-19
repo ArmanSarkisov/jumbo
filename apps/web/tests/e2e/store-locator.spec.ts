@@ -102,9 +102,10 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
     await expect(dialog.getByText('Free parking')).toBeVisible()
     await expect(dialog.getByText('Home delivery')).toBeVisible()
 
-    // Close via Escape
+    // Close via Escape and verify the card does not keep a stuck yellow selection ring
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
+    await expect(page.locator('article[data-store-id="3126"]')).not.toHaveClass(/ring-\[#FDC513\]/)
   })
 
   test('renders interactive Leaflet map view and zooms without scrolling the page', async ({
