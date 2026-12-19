@@ -111,7 +111,20 @@ Inspecting `jumbo-store-data.json` (806 stores) revealed real production-like in
 
 ---
 
-### ADR-09: Future Deployment (CD) & Production Scaling Path
+### ADR-09: Backend Data Loading & Indexing Strategy
+
+| Strategy | How It Works | Pros | Cons | Best Fit |
+|---|---|---|---|---|
+| **A. Eager Startup Load + Zod Validation + Pre-Indexed In-Memory Repository** *(Chosen)* | Reads `jumbo-store-data.json` (~1.94 MB, 806 stores) once at process boot via `readFileSync`, validates with Zod, sanitizes anomalies, precomputes diacritic-free `searchIndex` + `Map<storeId, ParsedStore>` + facet counts behind a `StoreRepository` interface. | Zero per-request disk I/O (~1–2 ms queries), O(1) `storeId` & `_entities` lookups, fail-fast startup validation, ~5–8 MB RAM, zero external DB containers for interviewers, cleanly swappable behind `StoreRepository`. | Static snapshot (redeploy/restart to refresh), linear O(N) search/geo scan degrades around 50k–100k+ stores, blocking startup parse if file grows to hundreds of MBs. | Self-contained datasets up to ~10k–20k stores where simplicity and zero external infra matter. |
+| **B. In-Memory Search & Spatial Indexes** (`MiniSearch` / `FlexSearch` + `RBush`) | Same startup JSON load, but indexes text into an inverted prefix/fuzzy engine and coordinates into an R-tree spatial index in RAM. | Pure TS, zero external infra, typo-tolerant autocomplete & fast map viewport bounding-box queries up to ~100k stores. | Still a static read-only snapshot; higher RAM & startup index build time. | Medium-scale read-only catalogs needing fuzzy search & geo bbox queries. |
+| **C. Embedded SQLite (FTS5 + R-Tree)** (`node:sqlite` / `better-sqlite3`) | Seed an embedded SQLite DB from JSON at build/startup; execute SQL pagination, FTS5 search, and spatial queries. | Zero separate DB container, lower RAM than holding JS objects, real SQL indexes & pagination. | Adds schema/DDL layer; native bindings complicate Alpine Docker builds (or experimental `node:sqlite`). | Larger static datasets (10k–1M rows) inside a single container. |
+| **D. Streaming JSON Ingestion** (`createReadStream` + `stream-json`) | Stream-parse JSON incrementally instead of `readFileSync` + `JSON.parse`. | Constant low peak memory; doesn't block the Node event loop. | Unnecessary complexity for a 1.94 MB file (parses in ~15 ms once at boot). | Large ETL / 100 MB+ JSON feeds. |
+| **E. Hot-Reloadable File / Object Storage Polling** (GCS / S3 + `ETag`) | Fetch JSON from S3/GCS or mounted volume; atomically swap the immutable `StoreRepository` reference on `ETag` change. | Live store/holiday-hour updates without redeploying containers; zero-downtime swaps. | Eventual consistency across pods; still in-memory per replica. | Frequently updated store metadata without running a full DB. |
+| **F. PostgreSQL + PostGIS + OpenSearch/Meilisearch + Redis** *(Production Jumbo scale)* | Postgres/PostGIS as source of truth (ACID updates, `ST_DWithin` / bbox geo queries, cursor pagination), synced via CDC to OpenSearch/Meilisearch for typo-tolerant autocomplete, cached via Redis & Apollo Router `@cacheControl`. | Real-time writes, horizontal scaling across replicas, geo-distance sorting (*"nearest stores"*), enterprise HA. | Significant infrastructure & operational overhead; poor take-home DX. | Real production Jumbo Tech Campus backend behind Apollo Router. |
+
+---
+
+### ADR-10: Future Deployment (CD) & Production Scaling Path
 
 When enabling the CD stage in GitHub Actions later, three clean options exist:
 
