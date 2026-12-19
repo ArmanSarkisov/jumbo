@@ -22,12 +22,17 @@ function makeHours(
 }
 
 describe('openingHours engine', () => {
-  it('parses +01:00 and Z wall-clock strings and ignores incomplete intervals', () => {
+  it('parses +01:00 and Z wall-clock strings, supports overnight, and ignores incomplete or equal intervals', () => {
     expect(parseWallClockTime('08:00+01:00')).toEqual({ formatted: '08:00', minutes: 480 })
     expect(parseWallClockTime('20:30Z')).toEqual({ formatted: '20:30', minutes: 1230 })
     expect(parseDayOpeningHours({ closesAt: '00:01+01:00' })).toBeNull()
     expect(parseDayOpeningHours({})).toBeNull()
-    expect(parseDayOpeningHours({ opensAt: '21:00+01:00', closesAt: '08:00+01:00' })).toBeNull()
+    expect(parseDayOpeningHours({ opensAt: '08:00+01:00', closesAt: '08:00+01:00' })).toBeNull()
+    expect(parseDayOpeningHours({ opensAt: '22:00+01:00', closesAt: '02:00+01:00' })).toMatchObject({
+      opensAt: '22:00',
+      closesAt: '02:00',
+      isOvernight: true,
+    })
   })
 
   it('marks store open during opening hours and closed at exact closing minute', () => {
@@ -45,7 +50,7 @@ describe('openingHours engine', () => {
     // Monday 2026-01-12 21:00 CET (+01:00) -> 20:00 UTC -> CLOSED, opens Tomorrow at 09:00
     const atClose = computeOpeningStatus(hours, new Date('2026-01-12T20:00:00Z'))
     expect(atClose.isOpen).toBe(false)
-    expect(atClose.nextOpening).toEqual({
+    expect(atClose.nextOpening).toMatchObject({
       relation: 'TOMORROW',
       dayOfWeek: 'TUESDAY',
       opensAt: '09:00',
@@ -61,7 +66,7 @@ describe('openingHours engine', () => {
     // Monday 2026-01-12 06:30 CET -> 05:30 UTC
     const status = computeOpeningStatus(hours, new Date('2026-01-12T05:30:00Z'))
     expect(status.isOpen).toBe(false)
-    expect(status.nextOpening).toEqual({
+    expect(status.nextOpening).toMatchObject({
       relation: 'TODAY',
       dayOfWeek: 'MONDAY',
       opensAt: '08:00',
@@ -79,7 +84,7 @@ describe('openingHours engine', () => {
     // Saturday 2026-01-17 20:00 CET -> 19:00 UTC -> Sunday is closed -> opens Monday at 08:00
     const status = computeOpeningStatus(hours, new Date('2026-01-17T19:00:00Z'))
     expect(status.isOpen).toBe(false)
-    expect(status.nextOpening).toEqual({
+    expect(status.nextOpening).toMatchObject({
       relation: 'UPCOMING_DAY',
       dayOfWeek: 'MONDAY',
       opensAt: '08:00',

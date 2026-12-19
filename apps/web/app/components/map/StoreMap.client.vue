@@ -304,10 +304,55 @@ onMounted(async () => {
   }
 })
 
+function bindPopupAction(marker: L.Marker, storeId: string) {
+  const popupEl = marker.getPopup()?.getElement()
+  const btn = popupEl?.querySelector<HTMLButtonElement>('[data-open-store-id]')
+  if (btn) {
+    btn.onclick = () => emit('selectStore', storeId)
+  }
+}
+
+function updateMarkersInPlace() {
+  if (!leafletRef || !mapInstance || !markersLayer) return
+
+  for (const pin of props.pins) {
+    const entry = markerById.get(pin.storeId)
+    if (!entry) continue
+
+    const statusChanged =
+      entry.pin.isOpen !== pin.isOpen ||
+      entry.pin.closesAt !== pin.closesAt ||
+      entry.pin.nextOpening?.relation !== pin.nextOpening?.relation ||
+      entry.pin.nextOpening?.opensAt !== pin.nextOpening?.opensAt ||
+      entry.pin.nextOpening?.dayOfWeek !== pin.nextOpening?.dayOfWeek
+
+    entry.pin = pin
+
+    if (statusChanged) {
+      const icon = createPinIcon(pin.isOpen, pin.storeId === props.selectedStoreId)
+      if (icon) {
+        entry.marker.setIcon(icon)
+      }
+      entry.marker.setPopupContent(buildPopupHtml(pin))
+      if (entry.marker.isPopupOpen()) {
+        bindPopupAction(entry.marker, pin.storeId)
+      }
+    }
+  }
+}
+
+const pinStructureSignature = computed(() =>
+  props.pins.map((pin) => pin.storeId).join(','),
+)
+
+watch(pinStructureSignature, () => {
+  renderMarkers(true)
+})
+
 watch(
   () => props.pins,
   () => {
-    renderMarkers(true)
+    updateMarkersInPlace()
   },
 )
 

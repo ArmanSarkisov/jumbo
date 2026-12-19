@@ -70,6 +70,7 @@ export type NextOpening = {
   __typename?: 'NextOpening';
   dayOfWeek: DayOfWeek;
   daysAhead: Scalars['Int']['output'];
+  instant: Scalars['String']['output'];
   opensAt: Scalars['String']['output'];
   relation: OpeningRelation;
 };
@@ -82,6 +83,7 @@ export type OpeningRelation =
 export type OpeningStatus = {
   __typename?: 'OpeningStatus';
   closesAt?: Maybe<Scalars['String']['output']>;
+  closesAtInstant?: Maybe<Scalars['String']['output']>;
   hasOpeningHours: Scalars['Boolean']['output'];
   isOpen: Scalars['Boolean']['output'];
   nextOpening?: Maybe<NextOpening>;
@@ -101,12 +103,19 @@ export type PickUpType =
 
 export type Query = {
   __typename?: 'Query';
+  /** Returns the current authoritative server UTC timestamp (ISO-8601) for clock skew estimation. */
+  serverTime: Scalars['String']['output'];
   /** Returns a single store by its unique storeId. */
   store?: Maybe<Store>;
   /** Returns global store counts for filter facets. */
   storeFilterFacets: StoreFilterFacets;
   /** Returns lightweight map coordinates for all matching stores with valid coordinates. */
   storeMapPins: Array<StoreMapPin>;
+  /**
+   * Returns a compact, versioned index of weekly opening hours for all stores
+   * so clients can compute exact live status and global open counts locally.
+   */
+  storeOpeningIndex: StoreOpeningIndex;
   /** Returns lightweight ranked city and store autocomplete suggestions. */
   storeSuggestions: Array<SearchSuggestion>;
   /**
@@ -195,11 +204,13 @@ export type StoreCommerce = {
 
 export type StoreConnection = {
   __typename?: 'StoreConnection';
+  asOf: Scalars['String']['output'];
   hasNextPage: Scalars['Boolean']['output'];
   hasPreviousPage: Scalars['Boolean']['output'];
   items: Array<Store>;
   page: Scalars['Int']['output'];
   pageSize: Scalars['Int']['output'];
+  scheduleVersion: Scalars['String']['output'];
   totalCount: Scalars['Int']['output'];
   totalPages: Scalars['Int']['output'];
 };
@@ -224,8 +235,10 @@ export type StoreFacilities = {
 
 export type StoreFilterFacets = {
   __typename?: 'StoreFilterFacets';
+  asOf: Scalars['String']['output'];
   locationTypes: Array<LocationTypeCount>;
   openNowCount: Scalars['Int']['output'];
+  scheduleVersion: Scalars['String']['output'];
   totalStores: Scalars['Int']['output'];
 };
 
@@ -246,6 +259,7 @@ export type StoreFilterInput = {
 export type StoreMapPin = {
   __typename?: 'StoreMapPin';
   closesAt?: Maybe<Scalars['String']['output']>;
+  closesAtInstant?: Maybe<Scalars['String']['output']>;
   displayCity: Scalars['String']['output'];
   formattedAddress: Scalars['String']['output'];
   hasOpeningHours: Scalars['Boolean']['output'];
@@ -255,6 +269,19 @@ export type StoreMapPin = {
   longitude: Scalars['Float']['output'];
   name: Scalars['String']['output'];
   nextOpening?: Maybe<NextOpening>;
+  storeId: Scalars['ID']['output'];
+};
+
+export type StoreOpeningIndex = {
+  __typename?: 'StoreOpeningIndex';
+  entries: Array<StoreOpeningIndexEntry>;
+  scheduleVersion: Scalars['String']['output'];
+  serverTime: Scalars['String']['output'];
+};
+
+export type StoreOpeningIndexEntry = {
+  __typename?: 'StoreOpeningIndexEntry';
+  openingHours: WeeklyOpeningHours;
   storeId: Scalars['ID']['output'];
 };
 
@@ -383,6 +410,8 @@ export type ResolversTypes = ResolversObject<{
   StoreFilterFacets: ResolverTypeWrapper<StoreFilterFacets>;
   StoreFilterInput: StoreFilterInput;
   StoreMapPin: ResolverTypeWrapper<StoreMapPin>;
+  StoreOpeningIndex: ResolverTypeWrapper<StoreOpeningIndex>;
+  StoreOpeningIndexEntry: ResolverTypeWrapper<StoreOpeningIndexEntry>;
   SuggestionKind: SuggestionKind;
   WeeklyOpeningHours: ResolverTypeWrapper<WeeklyOpeningHours>;
 }>;
@@ -411,6 +440,8 @@ export type ResolversParentTypes = ResolversObject<{
   StoreFilterFacets: StoreFilterFacets;
   StoreFilterInput: StoreFilterInput;
   StoreMapPin: StoreMapPin;
+  StoreOpeningIndex: StoreOpeningIndex;
+  StoreOpeningIndexEntry: StoreOpeningIndexEntry;
   WeeklyOpeningHours: WeeklyOpeningHours;
 }>;
 
@@ -448,6 +479,7 @@ export type LocationTypeCountResolvers<ContextType = GraphqlContext, ParentType 
 export type NextOpeningResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['NextOpening'] = ResolversParentTypes['NextOpening']> = ResolversObject<{
   dayOfWeek?: Resolver<ResolversTypes['DayOfWeek'], ParentType, ContextType>;
   daysAhead?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  instant?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   opensAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   relation?: Resolver<ResolversTypes['OpeningRelation'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
@@ -455,6 +487,7 @@ export type NextOpeningResolvers<ContextType = GraphqlContext, ParentType extend
 
 export type OpeningStatusResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['OpeningStatus'] = ResolversParentTypes['OpeningStatus']> = ResolversObject<{
   closesAt?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  closesAtInstant?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   hasOpeningHours?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   isOpen?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   nextOpening?: Resolver<Maybe<ResolversTypes['NextOpening']>, ParentType, ContextType>;
@@ -463,9 +496,11 @@ export type OpeningStatusResolvers<ContextType = GraphqlContext, ParentType exte
 }>;
 
 export type QueryResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = ResolversObject<{
+  serverTime?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   store?: Resolver<Maybe<ResolversTypes['Store']>, ParentType, ContextType, RequireFields<QueryStoreArgs, 'storeId'>>;
   storeFilterFacets?: Resolver<ResolversTypes['StoreFilterFacets'], ParentType, ContextType, Partial<QueryStoreFilterFacetsArgs>>;
   storeMapPins?: Resolver<Array<ResolversTypes['StoreMapPin']>, ParentType, ContextType, Partial<QueryStoreMapPinsArgs>>;
+  storeOpeningIndex?: Resolver<ResolversTypes['StoreOpeningIndex'], ParentType, ContextType>;
   storeSuggestions?: Resolver<Array<ResolversTypes['SearchSuggestion']>, ParentType, ContextType, RequireFields<QueryStoreSuggestionsArgs, 'limit' | 'query'>>;
   stores?: Resolver<ResolversTypes['StoreConnection'], ParentType, ContextType, RequireFields<QueryStoresArgs, 'page' | 'pageSize'>>;
 }>;
@@ -518,11 +553,13 @@ export type StoreCommerceResolvers<ContextType = GraphqlContext, ParentType exte
 }>;
 
 export type StoreConnectionResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreConnection'] = ResolversParentTypes['StoreConnection']> = ResolversObject<{
+  asOf?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   hasNextPage?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   hasPreviousPage?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   items?: Resolver<Array<ResolversTypes['Store']>, ParentType, ContextType>;
   page?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   pageSize?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  scheduleVersion?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   totalCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   totalPages?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
@@ -547,14 +584,17 @@ export type StoreFacilitiesResolvers<ContextType = GraphqlContext, ParentType ex
 }>;
 
 export type StoreFilterFacetsResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreFilterFacets'] = ResolversParentTypes['StoreFilterFacets']> = ResolversObject<{
+  asOf?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   locationTypes?: Resolver<Array<ResolversTypes['LocationTypeCount']>, ParentType, ContextType>;
   openNowCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  scheduleVersion?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   totalStores?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type StoreMapPinResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreMapPin'] = ResolversParentTypes['StoreMapPin']> = ResolversObject<{
   closesAt?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  closesAtInstant?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   displayCity?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   formattedAddress?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   hasOpeningHours?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
@@ -564,6 +604,19 @@ export type StoreMapPinResolvers<ContextType = GraphqlContext, ParentType extend
   longitude?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   nextOpening?: Resolver<Maybe<ResolversTypes['NextOpening']>, ParentType, ContextType>;
+  storeId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type StoreOpeningIndexResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreOpeningIndex'] = ResolversParentTypes['StoreOpeningIndex']> = ResolversObject<{
+  entries?: Resolver<Array<ResolversTypes['StoreOpeningIndexEntry']>, ParentType, ContextType>;
+  scheduleVersion?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  serverTime?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type StoreOpeningIndexEntryResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreOpeningIndexEntry'] = ResolversParentTypes['StoreOpeningIndexEntry']> = ResolversObject<{
+  openingHours?: Resolver<ResolversTypes['WeeklyOpeningHours'], ParentType, ContextType>;
   storeId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
@@ -596,6 +649,8 @@ export type Resolvers<ContextType = GraphqlContext> = ResolversObject<{
   StoreFacilities?: StoreFacilitiesResolvers<ContextType>;
   StoreFilterFacets?: StoreFilterFacetsResolvers<ContextType>;
   StoreMapPin?: StoreMapPinResolvers<ContextType>;
+  StoreOpeningIndex?: StoreOpeningIndexResolvers<ContextType>;
+  StoreOpeningIndexEntry?: StoreOpeningIndexEntryResolvers<ContextType>;
   WeeklyOpeningHours?: WeeklyOpeningHoursResolvers<ContextType>;
 }>;
 

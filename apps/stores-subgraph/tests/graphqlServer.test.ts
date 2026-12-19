@@ -126,4 +126,52 @@ describe('Apollo Federation v2 stores-subgraph GraphQL server', () => {
     // 806 total - 16 with (0,0) = 790 valid NL map pins
     expect(mapPinsResult.data?.storeMapPins).toHaveLength(790)
   })
+
+  it('returns consistent asOf, scheduleVersion, serverTime, and compact storeOpeningIndex', async () => {
+    const snapshotResult = await executeGraphql<{
+      stores: { asOf: string; scheduleVersion: string }
+      storeFilterFacets: { asOf: string; scheduleVersion: string; openNowCount: number }
+      storeOpeningIndex: {
+        scheduleVersion: string
+        serverTime: string
+        entries: Array<{ storeId: string; openingHours: { monday: { opensAt: string; closesAt: string } | null } }>
+      }
+      serverTime: string
+    }>(`
+      query SnapshotAndIndex {
+        stores(page: 1, pageSize: 1) {
+          asOf
+          scheduleVersion
+        }
+        storeFilterFacets {
+          asOf
+          scheduleVersion
+          openNowCount
+        }
+        storeOpeningIndex {
+          scheduleVersion
+          serverTime
+          entries {
+            storeId
+            openingHours {
+              monday {
+                opensAt
+                closesAt
+              }
+            }
+          }
+        }
+        serverTime
+      }
+    `)
+
+    expect(snapshotResult.errors).toBeUndefined()
+    const data = snapshotResult.data!
+    expect(data.stores.asOf).toBe('2026-01-12T11:00:00.000Z')
+    expect(data.storeFilterFacets.asOf).toBe(data.stores.asOf)
+    expect(data.serverTime).toBe(data.stores.asOf)
+    expect(data.stores.scheduleVersion).toMatch(/^v1-[0-9a-f]{12}$/)
+    expect(data.storeOpeningIndex.scheduleVersion).toBe(data.stores.scheduleVersion)
+    expect(data.storeOpeningIndex.entries).toHaveLength(806)
+  })
 })

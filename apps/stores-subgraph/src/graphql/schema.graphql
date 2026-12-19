@@ -116,6 +116,7 @@ type NextOpening {
   dayOfWeek: DayOfWeek!
   opensAt: String!
   daysAhead: Int!
+  instant: String!
 }
 
 type OpeningStatus {
@@ -123,6 +124,7 @@ type OpeningStatus {
   hasOpeningHours: Boolean!
   todayDay: DayOfWeek!
   closesAt: String
+  closesAtInstant: String
   nextOpening: NextOpening
 }
 
@@ -140,6 +142,8 @@ type Store @key(fields: "storeId") {
 }
 
 type StoreConnection {
+  asOf: String!
+  scheduleVersion: String!
   items: [Store!]!
   totalCount: Int!
   page: Int!
@@ -147,6 +151,17 @@ type StoreConnection {
   totalPages: Int!
   hasNextPage: Boolean!
   hasPreviousPage: Boolean!
+}
+
+type StoreOpeningIndexEntry {
+  storeId: ID!
+  openingHours: WeeklyOpeningHours!
+}
+
+type StoreOpeningIndex {
+  scheduleVersion: String!
+  serverTime: String!
+  entries: [StoreOpeningIndexEntry!]!
 }
 
 type StoreMapPin {
@@ -160,6 +175,7 @@ type StoreMapPin {
   isOpen: Boolean!
   hasOpeningHours: Boolean!
   closesAt: String
+  closesAtInstant: String
   nextOpening: NextOpening
 }
 
@@ -179,6 +195,8 @@ type LocationTypeCount {
 }
 
 type StoreFilterFacets {
+  asOf: String!
+  scheduleVersion: String!
   totalStores: Int!
   openNowCount: Int!
   locationTypes: [LocationTypeCount!]!
@@ -229,4 +247,15 @@ type Query {
   Returns global store counts for filter facets.
   """
   storeFilterFacets(at: String): StoreFilterFacets!
+
+  """
+  Returns a compact, versioned index of weekly opening hours for all stores
+  so clients can compute exact live status and global open counts locally.
+  """
+  storeOpeningIndex: StoreOpeningIndex!
+
+  """
+  Returns the current authoritative server UTC timestamp (ISO-8601) for clock skew estimation.
+  """
+  serverTime: String!
 }

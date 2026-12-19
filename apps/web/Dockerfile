@@ -9,12 +9,15 @@ WORKDIR /app
 
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY packages/opening-hours/package.json ./packages/opening-hours/package.json
 COPY apps/stores-subgraph/package.json ./apps/stores-subgraph/package.json
 COPY apps/web/package.json ./apps/web/package.json
 RUN pnpm install --frozen-lockfile --filter @jumbo/web...
 
 FROM deps AS build
+COPY packages/opening-hours ./packages/opening-hours
 COPY apps/web ./apps/web
+RUN pnpm --filter @jumbo/opening-hours build
 RUN pnpm --filter @jumbo/web build
 
 FROM node:22-alpine AS runner

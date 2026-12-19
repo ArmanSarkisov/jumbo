@@ -168,6 +168,7 @@
     "emptyDescription": "Pas je zoekterm aan of wis actieve filters om alle beschikbare winkels te bekijken.",
     "errorTitle": "De winkels konden niet worden geladen",
     "errorDescription": "De winkelservice reageerde niet zoals verwacht. Controleer je verbinding en probeer het opnieuw.",
+    "offlineNotice": "Je bent offline — openingstijden worden lokaal bijgewerkt en gefilterde resultaten worden gesynchroniseerd zodra je weer online bent.",
     "retry": "Opnieuw proberen"
   },
   "footer": {

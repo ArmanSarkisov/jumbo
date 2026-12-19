@@ -103,6 +103,7 @@ export interface DayOpeningHours {
   closesAt: string
   opensAtMinutes: number
   closesAtMinutes: number
+  isOvernight: boolean
 }
 
 export type WeeklyOpeningHours = Record<DayKey, DayOpeningHours | null>
@@ -112,6 +113,8 @@ export interface NextOpening {
   dayOfWeek: DayOfWeek
   opensAt: string
   daysAhead: number
+  instantMs: number
+  instant: string
 }
 
 export interface OpeningStatus {
@@ -119,6 +122,8 @@ export interface OpeningStatus {
   hasOpeningHours: boolean
   todayDay: DayOfWeek
   closesAt: string | null
+  closesAtInstantMs: number | null
+  closesAtInstant: string | null
   nextOpening: NextOpening | null
 }
 

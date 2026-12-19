@@ -25,6 +25,7 @@ export default defineEventHandler(async (event) => {
     })
 
     setResponseStatus(event, response.status)
+    setResponseHeader(event, 'cache-control', 'no-store')
     return response._data
   } catch (error) {
     throw createError({

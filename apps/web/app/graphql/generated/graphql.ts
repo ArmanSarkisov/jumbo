@@ -68,6 +68,7 @@ export type NextOpening = {
   __typename?: 'NextOpening';
   dayOfWeek: DayOfWeek;
   daysAhead: Scalars['Int']['output'];
+  instant: Scalars['String']['output'];
   opensAt: Scalars['String']['output'];
   relation: OpeningRelation;
 };
@@ -80,6 +81,7 @@ export type OpeningRelation =
 export type OpeningStatus = {
   __typename?: 'OpeningStatus';
   closesAt?: Maybe<Scalars['String']['output']>;
+  closesAtInstant?: Maybe<Scalars['String']['output']>;
   hasOpeningHours: Scalars['Boolean']['output'];
   isOpen: Scalars['Boolean']['output'];
   nextOpening?: Maybe<NextOpening>;
@@ -99,12 +101,19 @@ export type PickUpType =
 
 export type Query = {
   __typename?: 'Query';
+  /** Returns the current authoritative server UTC timestamp (ISO-8601) for clock skew estimation. */
+  serverTime: Scalars['String']['output'];
   /** Returns a single store by its unique storeId. */
   store?: Maybe<Store>;
   /** Returns global store counts for filter facets. */
   storeFilterFacets: StoreFilterFacets;
   /** Returns lightweight map coordinates for all matching stores with valid coordinates. */
   storeMapPins: Array<StoreMapPin>;
+  /**
+   * Returns a compact, versioned index of weekly opening hours for all stores
+   * so clients can compute exact live status and global open counts locally.
+   */
+  storeOpeningIndex: StoreOpeningIndex;
   /** Returns lightweight ranked city and store autocomplete suggestions. */
   storeSuggestions: Array<SearchSuggestion>;
   /**
@@ -193,11 +202,13 @@ export type StoreCommerce = {
 
 export type StoreConnection = {
   __typename?: 'StoreConnection';
+  asOf: Scalars['String']['output'];
   hasNextPage: Scalars['Boolean']['output'];
   hasPreviousPage: Scalars['Boolean']['output'];
   items: Array<Store>;
   page: Scalars['Int']['output'];
   pageSize: Scalars['Int']['output'];
+  scheduleVersion: Scalars['String']['output'];
   totalCount: Scalars['Int']['output'];
   totalPages: Scalars['Int']['output'];
 };
@@ -222,8 +233,10 @@ export type StoreFacilities = {
 
 export type StoreFilterFacets = {
   __typename?: 'StoreFilterFacets';
+  asOf: Scalars['String']['output'];
   locationTypes: Array<LocationTypeCount>;
   openNowCount: Scalars['Int']['output'];
+  scheduleVersion: Scalars['String']['output'];
   totalStores: Scalars['Int']['output'];
 };
 
@@ -244,6 +257,7 @@ export type StoreFilterInput = {
 export type StoreMapPin = {
   __typename?: 'StoreMapPin';
   closesAt?: Maybe<Scalars['String']['output']>;
+  closesAtInstant?: Maybe<Scalars['String']['output']>;
   displayCity: Scalars['String']['output'];
   formattedAddress: Scalars['String']['output'];
   hasOpeningHours: Scalars['Boolean']['output'];
@@ -253,6 +267,19 @@ export type StoreMapPin = {
   longitude: Scalars['Float']['output'];
   name: Scalars['String']['output'];
   nextOpening?: Maybe<NextOpening>;
+  storeId: Scalars['ID']['output'];
+};
+
+export type StoreOpeningIndex = {
+  __typename?: 'StoreOpeningIndex';
+  entries: Array<StoreOpeningIndexEntry>;
+  scheduleVersion: Scalars['String']['output'];
+  serverTime: Scalars['String']['output'];
+};
+
+export type StoreOpeningIndexEntry = {
+  __typename?: 'StoreOpeningIndexEntry';
+  openingHours: WeeklyOpeningHours;
   storeId: Scalars['ID']['output'];
 };
 
@@ -271,9 +298,11 @@ export type WeeklyOpeningHours = {
   wednesday?: Maybe<DayOpeningHours>;
 };
 
-export type StoreOpeningStatusFieldsFragment = { __typename?: 'OpeningStatus', isOpen: boolean, hasOpeningHours: boolean, todayDay: DayOfWeek, closesAt?: string | null, nextOpening?: { __typename?: 'NextOpening', relation: OpeningRelation, dayOfWeek: DayOfWeek, opensAt: string, daysAhead: number } | null };
+export type StoreOpeningStatusFieldsFragment = { __typename?: 'OpeningStatus', isOpen: boolean, hasOpeningHours: boolean, todayDay: DayOfWeek, closesAt?: string | null, closesAtInstant?: string | null, nextOpening?: { __typename?: 'NextOpening', relation: OpeningRelation, dayOfWeek: DayOfWeek, opensAt: string, daysAhead: number, instant: string } | null };
 
-export type StoreSummaryFieldsFragment = { __typename?: 'Store', storeId: string, complexNumber: number, name: string, websiteUrl?: string | null, address: { __typename?: 'StoreAddress', street: string, houseNumber?: string | null, postalCode: string, formattedPostalCode: string, city: string, displayCity: string, state?: string | null, countryCode: string, formattedStreet: string, formattedAddress: string }, coordinates?: { __typename?: 'GeoCoordinates', latitude: number, longitude: number, wasNormalized: boolean } | null, facilities: { __typename?: 'StoreFacilities', locationType: LocationType, parking: ParkingType, pickUpType: PickUpType, selfScan: boolean, selfCheckout: boolean, wifi: boolean, flowers: boolean, liquorService: boolean, pharmacy: boolean, postOffice: boolean, photoService: boolean, dryCleaning: boolean, kitchen: boolean, cookingStudio: boolean }, commerce: { __typename?: 'StoreCommerce', inStore: { __typename?: 'CommerceChannel', available: boolean }, homeDelivery: { __typename?: 'CommerceChannel', available: boolean }, collection: { __typename?: 'CommerceChannel', available: boolean } }, openingHours: { __typename?: 'WeeklyOpeningHours', monday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, tuesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, wednesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, thursday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, friday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, saturday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, sunday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null }, openingStatus: { __typename?: 'OpeningStatus', isOpen: boolean, hasOpeningHours: boolean, todayDay: DayOfWeek, closesAt?: string | null, nextOpening?: { __typename?: 'NextOpening', relation: OpeningRelation, dayOfWeek: DayOfWeek, opensAt: string, daysAhead: number } | null } };
+export type WeeklyOpeningHoursFieldsFragment = { __typename?: 'WeeklyOpeningHours', monday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, tuesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, wednesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, thursday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, friday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, saturday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, sunday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null };
+
+export type StoreSummaryFieldsFragment = { __typename?: 'Store', storeId: string, complexNumber: number, name: string, websiteUrl?: string | null, address: { __typename?: 'StoreAddress', street: string, houseNumber?: string | null, postalCode: string, formattedPostalCode: string, city: string, displayCity: string, state?: string | null, countryCode: string, formattedStreet: string, formattedAddress: string }, coordinates?: { __typename?: 'GeoCoordinates', latitude: number, longitude: number, wasNormalized: boolean } | null, facilities: { __typename?: 'StoreFacilities', locationType: LocationType, parking: ParkingType, pickUpType: PickUpType, selfScan: boolean, selfCheckout: boolean, wifi: boolean, flowers: boolean, liquorService: boolean, pharmacy: boolean, postOffice: boolean, photoService: boolean, dryCleaning: boolean, kitchen: boolean, cookingStudio: boolean }, commerce: { __typename?: 'StoreCommerce', inStore: { __typename?: 'CommerceChannel', available: boolean }, homeDelivery: { __typename?: 'CommerceChannel', available: boolean }, collection: { __typename?: 'CommerceChannel', available: boolean } }, openingHours: { __typename?: 'WeeklyOpeningHours', monday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, tuesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, wednesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, thursday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, friday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, saturday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, sunday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null }, openingStatus: { __typename?: 'OpeningStatus', isOpen: boolean, hasOpeningHours: boolean, todayDay: DayOfWeek, closesAt?: string | null, closesAtInstant?: string | null, nextOpening?: { __typename?: 'NextOpening', relation: OpeningRelation, dayOfWeek: DayOfWeek, opensAt: string, daysAhead: number, instant: string } | null } };
 
 export type GetStoresQueryVariables = Exact<{
   filter?: InputMaybe<StoreFilterInput>;
@@ -283,7 +312,7 @@ export type GetStoresQueryVariables = Exact<{
 }>;
 
 
-export type GetStoresQuery = { __typename?: 'Query', stores: { __typename?: 'StoreConnection', totalCount: number, page: number, pageSize: number, totalPages: number, hasNextPage: boolean, hasPreviousPage: boolean, items: Array<{ __typename?: 'Store', storeId: string, complexNumber: number, name: string, websiteUrl?: string | null, address: { __typename?: 'StoreAddress', street: string, houseNumber?: string | null, postalCode: string, formattedPostalCode: string, city: string, displayCity: string, state?: string | null, countryCode: string, formattedStreet: string, formattedAddress: string }, coordinates?: { __typename?: 'GeoCoordinates', latitude: number, longitude: number, wasNormalized: boolean } | null, facilities: { __typename?: 'StoreFacilities', locationType: LocationType, parking: ParkingType, pickUpType: PickUpType, selfScan: boolean, selfCheckout: boolean, wifi: boolean, flowers: boolean, liquorService: boolean, pharmacy: boolean, postOffice: boolean, photoService: boolean, dryCleaning: boolean, kitchen: boolean, cookingStudio: boolean }, commerce: { __typename?: 'StoreCommerce', inStore: { __typename?: 'CommerceChannel', available: boolean }, homeDelivery: { __typename?: 'CommerceChannel', available: boolean }, collection: { __typename?: 'CommerceChannel', available: boolean } }, openingHours: { __typename?: 'WeeklyOpeningHours', monday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, tuesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, wednesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, thursday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, friday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, saturday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, sunday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null }, openingStatus: { __typename?: 'OpeningStatus', isOpen: boolean, hasOpeningHours: boolean, todayDay: DayOfWeek, closesAt?: string | null, nextOpening?: { __typename?: 'NextOpening', relation: OpeningRelation, dayOfWeek: DayOfWeek, opensAt: string, daysAhead: number } | null } }> }, storeFilterFacets: { __typename?: 'StoreFilterFacets', totalStores: number, openNowCount: number, locationTypes: Array<{ __typename?: 'LocationTypeCount', locationType: LocationType, count: number }> } };
+export type GetStoresQuery = { __typename?: 'Query', stores: { __typename?: 'StoreConnection', asOf: string, scheduleVersion: string, totalCount: number, page: number, pageSize: number, totalPages: number, hasNextPage: boolean, hasPreviousPage: boolean, items: Array<{ __typename?: 'Store', storeId: string, complexNumber: number, name: string, websiteUrl?: string | null, address: { __typename?: 'StoreAddress', street: string, houseNumber?: string | null, postalCode: string, formattedPostalCode: string, city: string, displayCity: string, state?: string | null, countryCode: string, formattedStreet: string, formattedAddress: string }, coordinates?: { __typename?: 'GeoCoordinates', latitude: number, longitude: number, wasNormalized: boolean } | null, facilities: { __typename?: 'StoreFacilities', locationType: LocationType, parking: ParkingType, pickUpType: PickUpType, selfScan: boolean, selfCheckout: boolean, wifi: boolean, flowers: boolean, liquorService: boolean, pharmacy: boolean, postOffice: boolean, photoService: boolean, dryCleaning: boolean, kitchen: boolean, cookingStudio: boolean }, commerce: { __typename?: 'StoreCommerce', inStore: { __typename?: 'CommerceChannel', available: boolean }, homeDelivery: { __typename?: 'CommerceChannel', available: boolean }, collection: { __typename?: 'CommerceChannel', available: boolean } }, openingHours: { __typename?: 'WeeklyOpeningHours', monday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, tuesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, wednesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, thursday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, friday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, saturday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, sunday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null }, openingStatus: { __typename?: 'OpeningStatus', isOpen: boolean, hasOpeningHours: boolean, todayDay: DayOfWeek, closesAt?: string | null, closesAtInstant?: string | null, nextOpening?: { __typename?: 'NextOpening', relation: OpeningRelation, dayOfWeek: DayOfWeek, opensAt: string, daysAhead: number, instant: string } | null } }> }, storeFilterFacets: { __typename?: 'StoreFilterFacets', asOf: string, scheduleVersion: string, totalStores: number, openNowCount: number, locationTypes: Array<{ __typename?: 'LocationTypeCount', locationType: LocationType, count: number }> } };
 
 export type GetStoreByIdQueryVariables = Exact<{
   storeId: Scalars['ID']['input'];
@@ -291,7 +320,7 @@ export type GetStoreByIdQueryVariables = Exact<{
 }>;
 
 
-export type GetStoreByIdQuery = { __typename?: 'Query', store?: { __typename?: 'Store', storeId: string, complexNumber: number, name: string, websiteUrl?: string | null, address: { __typename?: 'StoreAddress', street: string, houseNumber?: string | null, postalCode: string, formattedPostalCode: string, city: string, displayCity: string, state?: string | null, countryCode: string, formattedStreet: string, formattedAddress: string }, coordinates?: { __typename?: 'GeoCoordinates', latitude: number, longitude: number, wasNormalized: boolean } | null, facilities: { __typename?: 'StoreFacilities', locationType: LocationType, parking: ParkingType, pickUpType: PickUpType, selfScan: boolean, selfCheckout: boolean, wifi: boolean, flowers: boolean, liquorService: boolean, pharmacy: boolean, postOffice: boolean, photoService: boolean, dryCleaning: boolean, kitchen: boolean, cookingStudio: boolean }, commerce: { __typename?: 'StoreCommerce', inStore: { __typename?: 'CommerceChannel', available: boolean }, homeDelivery: { __typename?: 'CommerceChannel', available: boolean }, collection: { __typename?: 'CommerceChannel', available: boolean } }, openingHours: { __typename?: 'WeeklyOpeningHours', monday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, tuesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, wednesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, thursday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, friday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, saturday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, sunday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null }, openingStatus: { __typename?: 'OpeningStatus', isOpen: boolean, hasOpeningHours: boolean, todayDay: DayOfWeek, closesAt?: string | null, nextOpening?: { __typename?: 'NextOpening', relation: OpeningRelation, dayOfWeek: DayOfWeek, opensAt: string, daysAhead: number } | null } } | null };
+export type GetStoreByIdQuery = { __typename?: 'Query', store?: { __typename?: 'Store', storeId: string, complexNumber: number, name: string, websiteUrl?: string | null, address: { __typename?: 'StoreAddress', street: string, houseNumber?: string | null, postalCode: string, formattedPostalCode: string, city: string, displayCity: string, state?: string | null, countryCode: string, formattedStreet: string, formattedAddress: string }, coordinates?: { __typename?: 'GeoCoordinates', latitude: number, longitude: number, wasNormalized: boolean } | null, facilities: { __typename?: 'StoreFacilities', locationType: LocationType, parking: ParkingType, pickUpType: PickUpType, selfScan: boolean, selfCheckout: boolean, wifi: boolean, flowers: boolean, liquorService: boolean, pharmacy: boolean, postOffice: boolean, photoService: boolean, dryCleaning: boolean, kitchen: boolean, cookingStudio: boolean }, commerce: { __typename?: 'StoreCommerce', inStore: { __typename?: 'CommerceChannel', available: boolean }, homeDelivery: { __typename?: 'CommerceChannel', available: boolean }, collection: { __typename?: 'CommerceChannel', available: boolean } }, openingHours: { __typename?: 'WeeklyOpeningHours', monday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, tuesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, wednesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, thursday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, friday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, saturday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, sunday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null }, openingStatus: { __typename?: 'OpeningStatus', isOpen: boolean, hasOpeningHours: boolean, todayDay: DayOfWeek, closesAt?: string | null, closesAtInstant?: string | null, nextOpening?: { __typename?: 'NextOpening', relation: OpeningRelation, dayOfWeek: DayOfWeek, opensAt: string, daysAhead: number, instant: string } | null } } | null };
 
 export type GetStoreSuggestionsQueryVariables = Exact<{
   query: Scalars['String']['input'];
@@ -307,7 +336,17 @@ export type GetStoreMapPinsQueryVariables = Exact<{
 }>;
 
 
-export type GetStoreMapPinsQuery = { __typename?: 'Query', storeMapPins: Array<{ __typename?: 'StoreMapPin', storeId: string, name: string, displayCity: string, formattedAddress: string, locationType: LocationType, latitude: number, longitude: number, isOpen: boolean, hasOpeningHours: boolean, closesAt?: string | null, nextOpening?: { __typename?: 'NextOpening', relation: OpeningRelation, dayOfWeek: DayOfWeek, opensAt: string, daysAhead: number } | null }> };
+export type GetStoreMapPinsQuery = { __typename?: 'Query', storeMapPins: Array<{ __typename?: 'StoreMapPin', storeId: string, name: string, displayCity: string, formattedAddress: string, locationType: LocationType, latitude: number, longitude: number, isOpen: boolean, hasOpeningHours: boolean, closesAt?: string | null, closesAtInstant?: string | null, nextOpening?: { __typename?: 'NextOpening', relation: OpeningRelation, dayOfWeek: DayOfWeek, opensAt: string, daysAhead: number, instant: string } | null }> };
+
+export type GetStoreOpeningIndexQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type GetStoreOpeningIndexQuery = { __typename?: 'Query', storeOpeningIndex: { __typename?: 'StoreOpeningIndex', scheduleVersion: string, serverTime: string, entries: Array<{ __typename?: 'StoreOpeningIndexEntry', storeId: string, openingHours: { __typename?: 'WeeklyOpeningHours', monday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, tuesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, wednesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, thursday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, friday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, saturday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, sunday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null } }> } };
+
+export type GetServerTimeQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type GetServerTimeQuery = { __typename?: 'Query', serverTime: string };
 
 export class TypedDocumentString<TResult, TVariables>
   extends String
@@ -327,17 +366,51 @@ export class TypedDocumentString<TResult, TVariables>
     return this.value;
   }
 }
+export const WeeklyOpeningHoursFieldsFragmentDoc = new TypedDocumentString(`
+    fragment WeeklyOpeningHoursFields on WeeklyOpeningHours {
+  monday {
+    opensAt
+    closesAt
+  }
+  tuesday {
+    opensAt
+    closesAt
+  }
+  wednesday {
+    opensAt
+    closesAt
+  }
+  thursday {
+    opensAt
+    closesAt
+  }
+  friday {
+    opensAt
+    closesAt
+  }
+  saturday {
+    opensAt
+    closesAt
+  }
+  sunday {
+    opensAt
+    closesAt
+  }
+}
+    `, {"fragmentName":"WeeklyOpeningHoursFields"}) as unknown as TypedDocumentString<WeeklyOpeningHoursFieldsFragment, unknown>;
 export const StoreOpeningStatusFieldsFragmentDoc = new TypedDocumentString(`
     fragment StoreOpeningStatusFields on OpeningStatus {
   isOpen
   hasOpeningHours
   todayDay
   closesAt
+  closesAtInstant
   nextOpening {
     relation
     dayOfWeek
     opensAt
     daysAhead
+    instant
   }
 }
     `, {"fragmentName":"StoreOpeningStatusFields"}) as unknown as TypedDocumentString<StoreOpeningStatusFieldsFragment, unknown>;
@@ -392,34 +465,7 @@ export const StoreSummaryFieldsFragmentDoc = new TypedDocumentString(`
     }
   }
   openingHours {
-    monday {
-      opensAt
-      closesAt
-    }
-    tuesday {
-      opensAt
-      closesAt
-    }
-    wednesday {
-      opensAt
-      closesAt
-    }
-    thursday {
-      opensAt
-      closesAt
-    }
-    friday {
-      opensAt
-      closesAt
-    }
-    saturday {
-      opensAt
-      closesAt
-    }
-    sunday {
-      opensAt
-      closesAt
-    }
+    ...WeeklyOpeningHoursFields
   }
   openingStatus {
     ...StoreOpeningStatusFields
@@ -430,16 +476,50 @@ export const StoreSummaryFieldsFragmentDoc = new TypedDocumentString(`
   hasOpeningHours
   todayDay
   closesAt
+  closesAtInstant
   nextOpening {
     relation
     dayOfWeek
     opensAt
     daysAhead
+    instant
+  }
+}
+fragment WeeklyOpeningHoursFields on WeeklyOpeningHours {
+  monday {
+    opensAt
+    closesAt
+  }
+  tuesday {
+    opensAt
+    closesAt
+  }
+  wednesday {
+    opensAt
+    closesAt
+  }
+  thursday {
+    opensAt
+    closesAt
+  }
+  friday {
+    opensAt
+    closesAt
+  }
+  saturday {
+    opensAt
+    closesAt
+  }
+  sunday {
+    opensAt
+    closesAt
   }
 }`, {"fragmentName":"StoreSummaryFields"}) as unknown as TypedDocumentString<StoreSummaryFieldsFragment, unknown>;
 export const GetStoresDocument = new TypedDocumentString(`
     query GetStores($filter: StoreFilterInput, $page: Int, $pageSize: Int, $at: String) {
   stores(filter: $filter, page: $page, pageSize: $pageSize, at: $at) {
+    asOf
+    scheduleVersion
     totalCount
     page
     pageSize
@@ -451,6 +531,8 @@ export const GetStoresDocument = new TypedDocumentString(`
     }
   }
   storeFilterFacets(at: $at) {
+    asOf
+    scheduleVersion
     totalStores
     openNowCount
     locationTypes {
@@ -464,11 +546,43 @@ export const GetStoresDocument = new TypedDocumentString(`
   hasOpeningHours
   todayDay
   closesAt
+  closesAtInstant
   nextOpening {
     relation
     dayOfWeek
     opensAt
     daysAhead
+    instant
+  }
+}
+fragment WeeklyOpeningHoursFields on WeeklyOpeningHours {
+  monday {
+    opensAt
+    closesAt
+  }
+  tuesday {
+    opensAt
+    closesAt
+  }
+  wednesday {
+    opensAt
+    closesAt
+  }
+  thursday {
+    opensAt
+    closesAt
+  }
+  friday {
+    opensAt
+    closesAt
+  }
+  saturday {
+    opensAt
+    closesAt
+  }
+  sunday {
+    opensAt
+    closesAt
   }
 }
 fragment StoreSummaryFields on Store {
@@ -521,34 +635,7 @@ fragment StoreSummaryFields on Store {
     }
   }
   openingHours {
-    monday {
-      opensAt
-      closesAt
-    }
-    tuesday {
-      opensAt
-      closesAt
-    }
-    wednesday {
-      opensAt
-      closesAt
-    }
-    thursday {
-      opensAt
-      closesAt
-    }
-    friday {
-      opensAt
-      closesAt
-    }
-    saturday {
-      opensAt
-      closesAt
-    }
-    sunday {
-      opensAt
-      closesAt
-    }
+    ...WeeklyOpeningHoursFields
   }
   openingStatus {
     ...StoreOpeningStatusFields
@@ -565,11 +652,43 @@ export const GetStoreByIdDocument = new TypedDocumentString(`
   hasOpeningHours
   todayDay
   closesAt
+  closesAtInstant
   nextOpening {
     relation
     dayOfWeek
     opensAt
     daysAhead
+    instant
+  }
+}
+fragment WeeklyOpeningHoursFields on WeeklyOpeningHours {
+  monday {
+    opensAt
+    closesAt
+  }
+  tuesday {
+    opensAt
+    closesAt
+  }
+  wednesday {
+    opensAt
+    closesAt
+  }
+  thursday {
+    opensAt
+    closesAt
+  }
+  friday {
+    opensAt
+    closesAt
+  }
+  saturday {
+    opensAt
+    closesAt
+  }
+  sunday {
+    opensAt
+    closesAt
   }
 }
 fragment StoreSummaryFields on Store {
@@ -622,34 +741,7 @@ fragment StoreSummaryFields on Store {
     }
   }
   openingHours {
-    monday {
-      opensAt
-      closesAt
-    }
-    tuesday {
-      opensAt
-      closesAt
-    }
-    wednesday {
-      opensAt
-      closesAt
-    }
-    thursday {
-      opensAt
-      closesAt
-    }
-    friday {
-      opensAt
-      closesAt
-    }
-    saturday {
-      opensAt
-      closesAt
-    }
-    sunday {
-      opensAt
-      closesAt
-    }
+    ...WeeklyOpeningHoursFields
   }
   openingStatus {
     ...StoreOpeningStatusFields
@@ -681,12 +773,62 @@ export const GetStoreMapPinsDocument = new TypedDocumentString(`
     isOpen
     hasOpeningHours
     closesAt
+    closesAtInstant
     nextOpening {
       relation
       dayOfWeek
       opensAt
       daysAhead
+      instant
     }
   }
 }
     `) as unknown as TypedDocumentString<GetStoreMapPinsQuery, GetStoreMapPinsQueryVariables>;
+export const GetStoreOpeningIndexDocument = new TypedDocumentString(`
+    query GetStoreOpeningIndex {
+  storeOpeningIndex {
+    scheduleVersion
+    serverTime
+    entries {
+      storeId
+      openingHours {
+        ...WeeklyOpeningHoursFields
+      }
+    }
+  }
+}
+    fragment WeeklyOpeningHoursFields on WeeklyOpeningHours {
+  monday {
+    opensAt
+    closesAt
+  }
+  tuesday {
+    opensAt
+    closesAt
+  }
+  wednesday {
+    opensAt
+    closesAt
+  }
+  thursday {
+    opensAt
+    closesAt
+  }
+  friday {
+    opensAt
+    closesAt
+  }
+  saturday {
+    opensAt
+    closesAt
+  }
+  sunday {
+    opensAt
+    closesAt
+  }
+}`) as unknown as TypedDocumentString<GetStoreOpeningIndexQuery, GetStoreOpeningIndexQueryVariables>;
+export const GetServerTimeDocument = new TypedDocumentString(`
+    query GetServerTime {
+  serverTime
+}
+    `) as unknown as TypedDocumentString<GetServerTimeQuery, GetServerTimeQueryVariables>;

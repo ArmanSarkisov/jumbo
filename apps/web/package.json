@@ -14,6 +14,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@jumbo/opening-hours": "workspace:*",
     "@nuxtjs/i18n": "^10.8.0",
     "@tailwindcss/vite": "^4.3.5",
     "leaflet": "^1.9.4",

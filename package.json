@@ -7,15 +7,15 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter @jumbo/stores-subgraph --filter @jumbo/web dev",
+    "dev": "pnpm --filter @jumbo/opening-hours build && pnpm --parallel --filter @jumbo/stores-subgraph --filter @jumbo/web dev",
     "dev:subgraph": "pnpm --filter @jumbo/stores-subgraph dev",
     "dev:web": "pnpm --filter @jumbo/web dev",
-    "build": "pnpm --filter @jumbo/stores-subgraph build && pnpm --filter @jumbo/web build",
+    "build": "pnpm --filter @jumbo/opening-hours build && pnpm --filter @jumbo/stores-subgraph build && pnpm --filter @jumbo/web build",
     "codegen": "graphql-codegen --config codegen.ts",
-    "typecheck": "pnpm --filter @jumbo/stores-subgraph typecheck && pnpm --filter @jumbo/web typecheck",
+    "typecheck": "pnpm --filter @jumbo/opening-hours typecheck && pnpm --filter @jumbo/stores-subgraph typecheck && pnpm --filter @jumbo/web typecheck",
     "lint": "eslint .",
-    "test": "pnpm --filter @jumbo/stores-subgraph test && pnpm --filter @jumbo/web test:unit",
-    "test:coverage": "pnpm --filter @jumbo/stores-subgraph test:coverage && pnpm --filter @jumbo/web test:unit",
+    "test": "pnpm --filter @jumbo/opening-hours test && pnpm --filter @jumbo/stores-subgraph test && pnpm --filter @jumbo/web test:unit",
+    "test:coverage": "pnpm --filter @jumbo/opening-hours test:coverage && pnpm --filter @jumbo/stores-subgraph test:coverage && pnpm --filter @jumbo/web test:unit",
     "test:e2e": "pnpm --filter @jumbo/web test:e2e"
   },
   "devDependencies": {

@@ -124,7 +124,40 @@ Inspecting `jumbo-store-data.json` (806 stores) revealed real production-like in
 
 ---
 
-### ADR-10: Future Deployment (CD) & Production Scaling Path
+### ADR-10: Live Opening Status Updates (Shared Rules + Minute-Aligned Clock + Schedule Index)
+
+#### Why We Chose This Approach
+Naive 60-second GraphQL polling (`setInterval(..., 60_000)`) suffers from four structural problems:
+1. **Up to 59 s drift past opening/closing boundaries** (timers anchor to page-load time instead of `:00` wall-clock boundaries).
+2. **Unnecessary backend traffic at scale** (every open browser tab queries GraphQL every minute even during midday hours when zero stores change state).
+3. **Stale UI surfaces** (open detail modals holding snapshots, imperative map popups, and background tabs returning via `visibilitychange`).
+4. **Race conditions under `openNow=true`** (slow network responses resurrecting newly closed rows or missing off-page openings when the total open count stays equal).
+
+To solve all four without introducing WebSocket/push infrastructure, we split responsibilities cleanly:
+- **Shared Pure Rules (`packages/opening-hours`):** Framework-independent TypeScript package consumed by both `apps/stores-subgraph` and `apps/web`, implementing half-open `[opensAt, closesAt)` intervals, overnight spillover from the previous day, Amsterdam midnight rollover (`"Tomorrow"` → `"Today"`), and explicit deterministic DST rules (**fall-back ambiguity** picks the earlier/first occurrence; **spring-forward nonexistent gap** advances to the first valid instant immediately after the gap).
+- **Consistent GraphQL Snapshot + Compact Schedule Index:** Every search response includes `asOf` and a startup SHA-256 `scheduleVersion`. After hydration, the client fetches `storeOpeningIndex` (all 806 store IDs + weekly hours only, cached by `scheduleVersion` with 1-hour TTL + staggered hourly revalidation).
+  - **Measured cost (806 stores):** **7.8 kB gzipped** (293.5 kB raw), **1.36 ms** JSON parse, and **0.29 ms** per minute tick to compute `openStoreIds` across all 806 stores (down from 38.5 ms via tick-scoped UTC conversion memoization in `computeOpenStoreIds`).
+- **SSR-Safe Minute-Aligned Clock:** Request-scoped Nuxt `useState` hydrates the first client render from SSR's `asOf` (zero hydration mismatch). After mount, one minute-aligned scheduler (`60_000 - (effectiveNowMs % 60_000)`) re-reads `Date.now()` on every wake, corrects device clock skew via an uncached `serverTime` request-midpoint sample, pauses while `document.visibilityState === 'hidden'`, reconciles immediately on `visibilitychange` / `pageshow` / `online`, and freezes cleanly when `?at=<ISO>` is set.
+- **Reactive Entity Repository + Membership Reconciliation:** Entities live in a `Map<storeId, Store>` decoupled from paginated result IDs, and the detail dialog tracks only `detailStoreId`. At `21:00`, cards, map pins/popups, and open dialogs flip synchronously in one Vue render; when `openNow=true`, closed rows hide immediately while the open dialog survives and flips to `"Closed"`, and a single coalesced GraphQL refresh runs **only** when exact `openStoreIds` set membership changes (even if counts stay equal), discarding stale/superseded responses via `requestKey` + `asOf` + `scheduleVersion` guards.
+
+#### Alternatives Considered & Trade-Offs
+
+| Option | Boundary Accuracy | Backend Load (Idle Tabs) | Off-Page `openNow` Accuracy | Pros | Cons |
+|---|---|---|---|---|---|
+| **A. Shared Rules + Minute-Aligned Clock + Versioned Schedule Index** *(Chosen)* | Exact `:00` minute boundary (~0.3 ms CPU) | **Zero** time-driven search requests when `openNow` is off (or no boundary crossed) | Exact (compares full 806-store `openStoreIds` set) | Instantaneous UI updates across cards, map popups & open dialog; scales to huge concurrent viewer counts; zero push-infra overhead; works offline for local status. | Adds a one-time **7.8 kB gzipped** index fetch; unscheduled mid-hour backend edits wait until next navigation/version check or staggered hourly refresh. |
+| **B. Minute-Aligned GraphQL Polling (`setTimeout` to `:00`)** | Exact `:00` + network RTT | **High** (1 GraphQL query/min per open tab even with zero transitions) | Exact (server computes every minute) | Single source of truth strictly on server; no shared client calculation package. | Linearly scales backend load with idle tabs; UI lags by network latency; breaks offline. |
+| **C. Client-Only Clock on Loaded Page Only (No Schedule Index)** | Exact `:00` for visible cards | Zero when `openNow` off | **Incomplete** (cannot detect off-page openings or compute exact global `openNowCount`) | Zero extra index download. | Global `openNowCount` drifts out of sync; misses off-page openings when `openNow=true`. |
+| **D. Server Push (WebSockets / SSE / GraphQL Subscriptions)** | Sub-second including ad-hoc edits | Stateful persistent connections per tab | Exact | Propagates unscheduled emergency/holiday hour edits immediately to all tabs. | Heavy stateful infrastructure (connection brokers, sticky LB, reconnect storms) disproportionate for predictable weekly store hours. |
+| **E. Next-Event Boundary Scheduler (instead of 1-min tick)** | Exact next opening/closing/midnight instant | Same as Option A | Exact | Zero timer wakes during quiet hours (e.g., 10:00–18:00). | More complex timer invalidation on schedule changes; unnecessary when a minute tick costs **0.29 ms** (easy drop-in evolution if catalog grows 100×). |
+
+#### Known Trade-Offs & Future Evolution
+- **Timing guarantee:** Updates occur on the first browser event-loop turn after the `:00` boundary (subject to main-thread availability); replacement rows for server-paginated `openNow=true` lists still arrive after the coalesced GraphQL round-trip.
+- **Unscheduled schedule edits:** Long-lived tabs check `scheduleVersion` on navigation, cache expiry, and a staggered 55–65 min background refresh; if instant mid-day emergency closures become a requirement, a lightweight version-change push (SSE or GraphQL subscription) can invalidate the index without changing the client clock or UI bindings.
+- **Scaling past 100k stores:** Switch from shipping a full `storeOpeningIndex` to a viewport/search-scoped candidate index or server-provided `nextTransitionAt` hint + event-boundary timer.
+
+---
+
+### ADR-11: Future Deployment (CD) & Production Scaling Path
 
 When enabling the CD stage in GitHub Actions later, three clean options exist:
 

@@ -1,7 +1,7 @@
 import { getAutocompleteSuggestions } from '../domain/autocomplete.js'
 import { filterStores, paginateStores } from '../domain/filter.js'
 import { computeOpeningStatus, resolveEvaluationDate } from '../domain/openingHours.js'
-import type { ParsedStore } from '../domain/types.js'
+import type { ParsedStore, WeeklyOpeningHours } from '../domain/types.js'
 import type { GraphqlContext } from './context.js'
 import type {
   QueryStoreArgs,
@@ -9,14 +9,43 @@ import type {
   QueryStoreMapPinsArgs,
   QueryStoreSuggestionsArgs,
   QueryStoresArgs,
+  SearchSuggestion,
   Store,
   StoreConnection,
   StoreFilterFacets,
   StoreMapPin,
-  SearchSuggestion,
+  StoreOpeningIndex,
+  WeeklyOpeningHours as GraphqlWeeklyOpeningHours,
 } from './generated/resolvers-types.js'
 
+function toGraphqlWeeklyHours(hours: WeeklyOpeningHours): GraphqlWeeklyOpeningHours {
+  return {
+    monday: hours.monday
+      ? { opensAt: hours.monday.opensAt, closesAt: hours.monday.closesAt }
+      : null,
+    tuesday: hours.tuesday
+      ? { opensAt: hours.tuesday.opensAt, closesAt: hours.tuesday.closesAt }
+      : null,
+    wednesday: hours.wednesday
+      ? { opensAt: hours.wednesday.opensAt, closesAt: hours.wednesday.closesAt }
+      : null,
+    thursday: hours.thursday
+      ? { opensAt: hours.thursday.opensAt, closesAt: hours.thursday.closesAt }
+      : null,
+    friday: hours.friday
+      ? { opensAt: hours.friday.opensAt, closesAt: hours.friday.closesAt }
+      : null,
+    saturday: hours.saturday
+      ? { opensAt: hours.saturday.opensAt, closesAt: hours.saturday.closesAt }
+      : null,
+    sunday: hours.sunday
+      ? { opensAt: hours.sunday.opensAt, closesAt: hours.sunday.closesAt }
+      : null,
+  }
+}
+
 function toGraphqlStore(store: ParsedStore, now: Date): Store {
+  const status = computeOpeningStatus(store.openingHours, now)
   return {
     storeId: store.storeId,
     complexNumber: store.complexNumber,
@@ -26,51 +55,23 @@ function toGraphqlStore(store: ParsedStore, now: Date): Store {
     coordinates: store.coordinates,
     facilities: store.facilities,
     commerce: store.commerce,
-    openingHours: {
-      monday: store.openingHours.monday
+    openingHours: toGraphqlWeeklyHours(store.openingHours),
+    openingStatus: {
+      isOpen: status.isOpen,
+      hasOpeningHours: status.hasOpeningHours,
+      todayDay: status.todayDay,
+      closesAt: status.closesAt,
+      closesAtInstant: status.closesAtInstant,
+      nextOpening: status.nextOpening
         ? {
-            opensAt: store.openingHours.monday.opensAt,
-            closesAt: store.openingHours.monday.closesAt,
-          }
-        : null,
-      tuesday: store.openingHours.tuesday
-        ? {
-            opensAt: store.openingHours.tuesday.opensAt,
-            closesAt: store.openingHours.tuesday.closesAt,
-          }
-        : null,
-      wednesday: store.openingHours.wednesday
-        ? {
-            opensAt: store.openingHours.wednesday.opensAt,
-            closesAt: store.openingHours.wednesday.closesAt,
-          }
-        : null,
-      thursday: store.openingHours.thursday
-        ? {
-            opensAt: store.openingHours.thursday.opensAt,
-            closesAt: store.openingHours.thursday.closesAt,
-          }
-        : null,
-      friday: store.openingHours.friday
-        ? {
-            opensAt: store.openingHours.friday.opensAt,
-            closesAt: store.openingHours.friday.closesAt,
-          }
-        : null,
-      saturday: store.openingHours.saturday
-        ? {
-            opensAt: store.openingHours.saturday.opensAt,
-            closesAt: store.openingHours.saturday.closesAt,
-          }
-        : null,
-      sunday: store.openingHours.sunday
-        ? {
-            opensAt: store.openingHours.sunday.opensAt,
-            closesAt: store.openingHours.sunday.closesAt,
+            relation: status.nextOpening.relation,
+            dayOfWeek: status.nextOpening.dayOfWeek,
+            opensAt: status.nextOpening.opensAt,
+            daysAhead: status.nextOpening.daysAhead,
+            instant: status.nextOpening.instant,
           }
         : null,
     },
-    openingStatus: computeOpeningStatus(store.openingHours, now),
   }
 }
 
@@ -86,6 +87,8 @@ export const resolvers = {
       const paginated = paginateStores(filtered, args.page, args.pageSize)
 
       return {
+        asOf: evalDate.toISOString(),
+        scheduleVersion: context.repository.scheduleVersion,
         ...paginated,
         items: paginated.items.map((store) => toGraphqlStore(store, evalDate)),
       }
@@ -136,7 +139,16 @@ export const resolvers = {
           isOpen: status.isOpen,
           hasOpeningHours: status.hasOpeningHours,
           closesAt: status.closesAt,
-          nextOpening: status.nextOpening,
+          closesAtInstant: status.closesAtInstant,
+          nextOpening: status.nextOpening
+            ? {
+                relation: status.nextOpening.relation,
+                dayOfWeek: status.nextOpening.dayOfWeek,
+                opensAt: status.nextOpening.opensAt,
+                daysAhead: status.nextOpening.daysAhead,
+                instant: status.nextOpening.instant,
+              }
+            : null,
         })
       }
       return pins
@@ -149,6 +161,25 @@ export const resolvers = {
     ): StoreFilterFacets {
       const evalDate = args.at ? resolveEvaluationDate(args.at) : context.evaluationDate
       return context.repository.getFacets(evalDate)
+    },
+
+    storeOpeningIndex(
+      _parent: unknown,
+      _args: unknown,
+      context: GraphqlContext,
+    ): StoreOpeningIndex {
+      return {
+        scheduleVersion: context.repository.scheduleVersion,
+        serverTime: context.evaluationDate.toISOString(),
+        entries: context.repository.getAll().map((store) => ({
+          storeId: store.storeId,
+          openingHours: toGraphqlWeeklyHours(store.openingHours),
+        })),
+      }
+    },
+
+    serverTime(_parent: unknown, _args: unknown, context: GraphqlContext): string {
+      return context.evaluationDate.toISOString()
     },
   },
 

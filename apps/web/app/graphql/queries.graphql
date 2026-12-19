@@ -3,11 +3,44 @@ fragment StoreOpeningStatusFields on OpeningStatus {
   hasOpeningHours
   todayDay
   closesAt
+  closesAtInstant
   nextOpening {
     relation
     dayOfWeek
     opensAt
     daysAhead
+    instant
+  }
+}
+
+fragment WeeklyOpeningHoursFields on WeeklyOpeningHours {
+  monday {
+    opensAt
+    closesAt
+  }
+  tuesday {
+    opensAt
+    closesAt
+  }
+  wednesday {
+    opensAt
+    closesAt
+  }
+  thursday {
+    opensAt
+    closesAt
+  }
+  friday {
+    opensAt
+    closesAt
+  }
+  saturday {
+    opensAt
+    closesAt
+  }
+  sunday {
+    opensAt
+    closesAt
   }
 }
 
@@ -61,34 +94,7 @@ fragment StoreSummaryFields on Store {
     }
   }
   openingHours {
-    monday {
-      opensAt
-      closesAt
-    }
-    tuesday {
-      opensAt
-      closesAt
-    }
-    wednesday {
-      opensAt
-      closesAt
-    }
-    thursday {
-      opensAt
-      closesAt
-    }
-    friday {
-      opensAt
-      closesAt
-    }
-    saturday {
-      opensAt
-      closesAt
-    }
-    sunday {
-      opensAt
-      closesAt
-    }
+    ...WeeklyOpeningHoursFields
   }
   openingStatus {
     ...StoreOpeningStatusFields
@@ -102,6 +108,8 @@ query GetStores(
   $at: String
 ) {
   stores(filter: $filter, page: $page, pageSize: $pageSize, at: $at) {
+    asOf
+    scheduleVersion
     totalCount
     page
     pageSize
@@ -113,6 +121,8 @@ query GetStores(
     }
   }
   storeFilterFacets(at: $at) {
+    asOf
+    scheduleVersion
     totalStores
     openNowCount
     locationTypes {
@@ -152,11 +162,30 @@ query GetStoreMapPins($filter: StoreFilterInput, $at: String) {
     isOpen
     hasOpeningHours
     closesAt
+    closesAtInstant
     nextOpening {
       relation
       dayOfWeek
       opensAt
       daysAhead
+      instant
     }
   }
+}
+
+query GetStoreOpeningIndex {
+  storeOpeningIndex {
+    scheduleVersion
+    serverTime
+    entries {
+      storeId
+      openingHours {
+        ...WeeklyOpeningHoursFields
+      }
+    }
+  }
+}
+
+query GetServerTime {
+  serverTime
 }

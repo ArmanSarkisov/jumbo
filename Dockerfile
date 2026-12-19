@@ -15,11 +15,13 @@ WORKDIR /app
 
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY packages/opening-hours/package.json ./packages/opening-hours/package.json
 COPY apps/stores-subgraph/package.json ./apps/stores-subgraph/package.json
 COPY apps/web/package.json ./apps/web/package.json
 RUN pnpm install --frozen-lockfile
 
 FROM deps AS build
+COPY packages ./packages
 COPY apps ./apps
 COPY docker ./docker
 RUN pnpm build

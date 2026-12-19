@@ -50,7 +50,7 @@ This runs both `@jumbo/stores-subgraph` (`:4000`) and `@jumbo/web` (`:3000`) in 
 |---|---|---|
 | **Must** | Paginated overview of all stores | Server-side paginated overview of all **806** stores (12 / 24 / 48 per page, URL-synced) |
 | **Must** | Store name, address, website link, open/closed status | Displayed on every card & detail modal with graceful fallback for the 3 stores lacking a `websiteURL` |
-| **Must** | Next opening time when closed (e.g. *"Tomorrow at 09:00"*) | Computed in `Europe/Amsterdam` (CET/CEST-aware) with relative labels (`Today at …`, `Tomorrow at …`, `Monday at …`) and safe handling for stores with missing hours |
+| **Must** | Next opening time when closed (e.g. *"Tomorrow at 09:00"*) | Shared `@jumbo/opening-hours` rules (`Europe/Amsterdam`, DST-aware, overnight & midnight rollover) + minute-aligned client clock & versioned `storeOpeningIndex` so cards, map popups, open dialogs, and `openNow` filters flip at the exact closing minute with zero idle polling |
 | **Must** | TypeScript + Nuxt + Dockerfile + Git repo | Strict TypeScript, Nuxt 4, multi-stage per-service Dockerfiles + `docker-compose.yml` + root `Dockerfile` |
 | **Should** | Search filtering & autocomplete | Normalized multi-token search (name, city, street, postal code with/without spaces) + keyboard-accessible Reka UI Combobox grouped by **Cities** and **Stores** |
 | **Should** | Styled like Jumbo.com & intuitive UI | Jumbo brand palette (`#FDC513` yellow, `#1A1A1A` charcoal for AAA contrast on yellow), responsive List / Split / Map layouts |
