@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { calculateOpeningStatus, parseAtOverrideMs } from '@jumbo/opening-hours'
-import { Columns2, LayoutGrid, Map as MapIcon, WifiOff } from 'lucide-vue-next'
+import { ChevronDown, Columns2, LayoutGrid, Map as MapIcon, WifiOff } from 'lucide-vue-next'
 import type { StoreMapPinItem } from '~/components/map/StoreMap.client.vue'
 import type { StoreCardItem } from '~/components/stores/StoreCard.vue'
 import {
@@ -608,16 +608,22 @@ const gridColumnsClass = computed(() =>
           <label :for="pageSizeSelectId" class="text-xs font-semibold text-[#525252]">
             {{ t('view.perPage') }}
           </label>
-          <select
-            :id="pageSizeSelectId"
-            :value="state.pageSize"
-            class="min-h-9 cursor-pointer rounded-xl border border-[#D4D4D4] bg-white px-2.5 py-1 text-xs font-bold text-[#1A1A1A]"
-            @change="handlePageSizeChange"
-          >
-            <option :value="12">12</option>
-            <option :value="24">24</option>
-            <option :value="48">48</option>
-          </select>
+          <div class="relative inline-flex items-center">
+            <select
+              :id="pageSizeSelectId"
+              :value="state.pageSize"
+              class="min-h-9 cursor-pointer appearance-none rounded-xl border border-[#D4D4D4] bg-white py-1 pl-3 pr-8 text-xs font-bold text-[#1A1A1A] transition-colors hover:border-[#1A1A1A]"
+              @change="handlePageSizeChange"
+            >
+              <option :value="12">12</option>
+              <option :value="24">24</option>
+              <option :value="48">48</option>
+            </select>
+            <ChevronDown
+              class="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-[#525252]"
+              aria-hidden="true"
+            />
+          </div>
         </div>
 
         <!-- View Mode Switcher -->

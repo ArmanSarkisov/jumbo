@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   Car,
+  ChevronDown,
   Clock,
   Flower2,
   Package,
@@ -116,14 +117,14 @@ function handleTypeChange(event: Event) {
       </button>
     </div>
 
-    <div class="inline-flex items-center">
+    <div class="relative inline-flex items-center">
       <label :for="locationTypeSelectId" class="visually-hidden">
         {{ t('filters.allTypes') }}
       </label>
       <select
         :id="locationTypeSelectId"
         :value="state.locationType"
-        class="min-h-9 cursor-pointer rounded-full border border-[#D4D4D4] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1A1A1A] transition-colors hover:border-[#1A1A1A]"
+        class="min-h-9 cursor-pointer appearance-none rounded-full border border-[#D4D4D4] bg-white py-1.5 pl-3.5 pr-9 text-xs font-semibold text-[#1A1A1A] transition-colors hover:border-[#1A1A1A]"
         @change="handleTypeChange"
       >
         <option value="">{{ t('filters.allTypes') }}</option>
@@ -135,6 +136,10 @@ function handleTypeChange(event: Event) {
           {{ t(`locationTypes.${item.locationType}`) }} ({{ item.count }})
         </option>
       </select>
+      <ChevronDown
+        class="pointer-events-none absolute right-3 h-3.5 w-3.5 text-[#525252]"
+        aria-hidden="true"
+      />
     </div>
 
     <button
