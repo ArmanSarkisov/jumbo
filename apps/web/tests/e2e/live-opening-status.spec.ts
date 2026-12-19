@@ -17,20 +17,8 @@ test.describe('Live Store Opening Status — Acceptance Scenarios', () => {
       }
       const query = postData?.query ?? ''
 
-      // Align serverTime with the browser virtual clock so skew offset is 0
-      if (query.includes('serverTime') && !query.includes('storeOpeningIndex')) {
-        const currentIso = await page.evaluate(() => new Date().toISOString())
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ data: { serverTime: currentIso } }),
-        })
-        return
-      }
-
       if (query.includes('query GetStores')) {
         if (trackGetStores) liveGetStoresCalls += 1
-        // Evaluate backend snapshot at virtual clock time
         const currentIso = await page.evaluate(() => new Date().toISOString())
         const modifiedBody = {
           ...postData,
@@ -43,9 +31,6 @@ test.describe('Live Store Opening Status — Acceptance Scenarios', () => {
       await route.continue()
     })
 
-    // Initial load via SSR uses ?at for initial snapshot, then remove ?at? Better: load /en-NL?q=3126
-    // Wait: SSR talks directly to subgraph (real wall clock), then client clock ticks immediately on mount
-    // to 20:58:43 CET (virtual clock) and evaluates locally with @jumbo/opening-hours!
     await page.goto('/en-NL?q=3126', { waitUntil: 'networkidle' })
     trackGetStores = true
 
@@ -99,20 +84,9 @@ test.describe('Live Store Opening Status — Acceptance Scenarios', () => {
       }
       const query = postData?.query ?? ''
 
-      if (query.includes('serverTime') && !query.includes('storeOpeningIndex')) {
-        const currentIso = await page.evaluate(() => new Date().toISOString())
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ data: { serverTime: currentIso } }),
-        })
-        return
-      }
-
       if (query.includes('query GetStores')) {
         refreshCount += 1
         const currentIso = await page.evaluate(() => new Date().toISOString())
-        // Hold the post-21:00 refresh in flight to prove the UI updates BEFORE GraphQL returns
         if (currentIso >= '2026-01-12T20:00:00.000Z') {
           await new Promise<void>((resolve) => {
             releaseDelayedRefresh = resolve
@@ -130,12 +104,10 @@ test.describe('Live Store Opening Status — Acceptance Scenarios', () => {
     })
 
     await page.goto('/en-NL?q=3126', { waitUntil: 'networkidle' })
-    // Enable Open now filter client-side (so query uses our mocked 20:58:43 CET clock)
     await page.getByRole('button', { name: /Open now/i }).click()
     const card = page.locator('article[data-store-id="3126"]')
     await expect(card).toBeVisible()
 
-    // Open Detail Dialog
     await card.getByRole('button', { name: /Details/i }).click()
     const dialog = page.locator('dialog[open]')
     await expect(dialog).toBeVisible()
@@ -169,16 +141,6 @@ test.describe('Live Store Opening Status — Acceptance Scenarios', () => {
     await page.route('**/api/graphql', async (route) => {
       const postData = route.request().postDataJSON() as { query?: string }
       const query = postData?.query ?? ''
-
-      if (query.includes('serverTime') && !query.includes('storeOpeningIndex')) {
-        const currentIso = await page.evaluate(() => new Date().toISOString())
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ data: { serverTime: currentIso } }),
-        })
-        return
-      }
 
       if (armed && query.includes('query GetStores')) {
         timeDrivenGetStoresCalls += 1

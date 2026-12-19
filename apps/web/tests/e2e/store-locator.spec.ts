@@ -59,25 +59,34 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
     await expect(storeCard.getByText('Opent Morgen om 08:00')).toBeVisible()
   })
 
-  test('supports search autocomplete with keyboard selection and filter reset', async ({
+  test('supports free-text Enter search, autocomplete keyboard selection, filtered facet hygiene, and filter reset', async ({
     page,
   }) => {
     await gotoHydrated(page, '/en-NL?at=2026-01-12T11:00:00Z')
 
     const searchInput = page.getByRole('combobox', { name: /Search stores/i })
-    await searchInput.fill('Eindh')
 
-    // Wait for autocomplete suggestions listbox (Reka UI highlights first match "Eindhoven")
+    // Free-text Enter submits ?q=plein without hijacking into the first suggestion modal (CR-009)
+    await searchInput.fill('plein')
+    await expect(page.getByRole('option').first()).toBeVisible()
+    await searchInput.press('Enter')
+    await expect(page).toHaveURL(/\/en-NL\?.*q=plein/)
+    await expect(page.locator('dialog[open]')).toHaveCount(0)
+
+    // Explicit keyboard navigation selects the highlighted city suggestion
+    await searchInput.fill('Eindh')
     const eindhovenOption = page.getByRole('option', { name: /Eindhoven/i }).first()
     await expect(eindhovenOption).toBeVisible()
-
-    // Verify keyboard navigation: move down to second suggestion, back up to Eindhoven, then select
     await searchInput.press('ArrowDown')
     await searchInput.press('ArrowUp')
     await searchInput.press('Enter')
 
     await expect(page).toHaveURL(/\/en-NL\?.*city=Eindhoven/)
     await expect(page.getByText('Showing 1–12 of 14 stores')).toBeVisible()
+
+    // Global facet counts are hidden while filtered so counts never contradict results (CR-004)
+    await expect(page.getByRole('button', { name: 'Open now', exact: true })).toBeVisible()
+    await expect(page.getByLabel('All types').locator('option', { hasText: '(' })).toHaveCount(0)
 
     // Reset filters returns all 806 stores
     await page.getByRole('button', { name: /Reset filters/i }).click()
@@ -95,7 +104,7 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
 
     const dialog = page.locator('dialog[open]')
     await expect(dialog).toBeVisible()
-    await expect(dialog.getByRole('heading', { level: 1 })).toContainText(
+    await expect(dialog.getByRole('heading', { level: 2 })).toContainText(
       'Jumbo Eindhoven Nederlandplein',
     )
     await expect(dialog.getByRole('table')).toBeVisible()
@@ -105,7 +114,7 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
     // Close via Escape and verify the card does not keep a stuck yellow selection ring
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
-    await expect(page.locator('article[data-store-id="3126"]')).not.toHaveClass(/ring-\[#FDC513\]/)
+    await expect(page.locator('article[data-store-id="3126"]')).not.toHaveClass(/ring-jumbo-yellow/)
   })
 
   test('renders interactive Leaflet map view and zooms without scrolling the page', async ({
@@ -132,9 +141,41 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
     await gotoHydrated(page, '/en-NL?q=3126&at=2026-01-12T11:00:00Z')
     await expect(page.locator('.jumbo-map-pin')).toHaveCount(1)
     await page.locator('.jumbo-map-pin').first().click()
-    await expect(page.locator('article[data-store-id="3126"]')).toHaveClass(/ring-\[#FDC513\]/)
+    await expect(page.locator('article[data-store-id="3126"]')).toHaveClass(/ring-jumbo-yellow/)
     await page.locator('.leaflet-popup-close-button').click()
-    await expect(page.locator('article[data-store-id="3126"]')).not.toHaveClass(/ring-\[#FDC513\]/)
+    await expect(page.locator('article[data-store-id="3126"]')).not.toHaveClass(/ring-jumbo-yellow/)
+  })
+
+  test('defaults to active List view on mobile without fetching map pins (CR-002)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    let mapPinsRequested = false
+
+    await page.route('**/api/graphql', async (route) => {
+      const postData = route.request().postDataJSON() as { query?: string }
+      if (postData?.query?.includes('GetStoreMapPins')) {
+        mapPinsRequested = true
+      }
+      await route.continue()
+    })
+
+    await gotoHydrated(page, '/en-NL?at=2026-01-12T11:00:00Z')
+    await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(page.getByRole('region', { name: /Interactive map/i })).toHaveCount(0)
+    expect(mapPinsRequested).toBe(false)
+  })
+
+  test('rejects unsupported Federation queries at the BFF GraphQL proxy (CR-008)', async ({
+    request,
+  }) => {
+    const response = await request.post('/api/graphql', {
+      data: { query: '{ _service { sdl } }' },
+    })
+    expect(response.status()).toBe(400)
   })
 
   test('displays error state and recovers cleanly on retry when GraphQL fails', async ({
@@ -158,13 +199,22 @@ test.describe('Jumbo Store Locator — E2E & Accessibility', () => {
 
     // Trigger client-side query that hits mocked 502
     await page.getByRole('button', { name: 'Free parking' }).click()
-    await expect(page.getByRole('alert')).toBeVisible()
-    await expect(page.getByText("We couldn't load the stores right now")).toBeVisible()
+    const gridAlert = page.getByRole('alert').filter({
+      hasText: "We couldn't load the stores right now",
+    })
+    const mapAlert = page.getByRole('alert').filter({
+      hasText: "Couldn't load store pins on the map.",
+    })
+    await expect(gridAlert).toBeVisible()
+    await expect(mapAlert).toBeVisible()
+    // Stale toolbar range is hidden during error state (CR-006)
+    await expect(page.getByText('Showing 1–12 of 806 stores')).toHaveCount(0)
 
     // Recover on Retry
     shouldFail = false
-    await page.getByRole('button', { name: 'Try again' }).click()
-    await expect(page.getByRole('alert')).toBeHidden()
+    await gridAlert.getByRole('button', { name: 'Try again' }).click()
+    await expect(gridAlert).toBeHidden()
+    await expect(mapAlert).toBeHidden()
     await expect(page.locator('article[data-store-id]').first()).toBeVisible()
   })
 

@@ -17,6 +17,7 @@ export interface UseLeafletMapOptions {
   leaflet: typeof L
   containerRef: Ref<HTMLElement | null>
   pins: Ref<readonly StoreMapPinItem[]>
+  filterKey: Ref<string>
   selectedStoreId: Ref<string | null | undefined>
   translate: TranslatorFn
   onSelectStore: (storeId: string) => void
@@ -29,6 +30,7 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
     leaflet,
     containerRef,
     pins,
+    filterKey,
     selectedStoreId,
     translate,
     onSelectStore,
@@ -44,8 +46,9 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
   let mapInstance: L.Map | null = null
   let markersLayer: L.LayerGroup | null = null
   const markerById = new Map<string, { marker: L.Marker; pin: StoreMapPinItem }>()
-  let isRenderingMarkers = false
+  let isSyncingMarkers = false
   let internalSelectionId: string | null = null
+  let pendingFitBounds = false
 
   function bindPopupAction(marker: L.Marker, storeId: string) {
     const popupEl = marker.getPopup()?.getElement()
@@ -72,71 +75,97 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
     }
   }
 
-  function renderMarkers(fitView: boolean) {
+  function createManagedMarker(pin: StoreMapPinItem): L.Marker | null {
+    if (!leafletRef) return null
+    const isSelected = pin.storeId === selectedStoreId.value
+    const marker = leafletRef.marker([pin.latitude, pin.longitude], {
+      icon: createStorePinIcon(leafletRef, pin.isOpen, isSelected),
+      title: pin.name,
+    })
+
+    marker.bindPopup(buildStorePopupHtml(pin, translate))
+    marker.on('popupopen', (event) => {
+      if (!isSyncingMarkers && selectedStoreId.value !== pin.storeId) {
+        internalSelectionId = pin.storeId
+        onFocusStore(pin.storeId)
+      }
+      const popupEl = event.popup.getElement()
+      const btn = popupEl?.querySelector<HTMLButtonElement>('[data-open-store-id]')
+      if (btn) {
+        btn.onclick = () => onSelectStore(pin.storeId)
+      }
+    })
+    marker.on('popupclose', () => {
+      if (!isSyncingMarkers && selectedStoreId.value === pin.storeId) {
+        onClearSelection()
+      }
+    })
+
+    return marker
+  }
+
+  /**
+   * Incrementally diffs markers against `markerById` (CR-007) so live `openNow` transitions
+   * never destroy clusters, close open popups, or reset the user's zoom/pan viewport.
+   */
+  function syncMarkersIncrementally(nextPins: readonly StoreMapPinItem[], fitView: boolean) {
     if (!leafletRef || !mapInstance || !markersLayer) return
 
-    isRenderingMarkers = true
-    markersLayer.clearLayers()
-    markerById.clear()
+    isSyncingMarkers = true
+
+    const nextIds = new Set<string>()
+    for (const pin of nextPins) {
+      nextIds.add(pin.storeId)
+    }
+
+    // Remove markers that are no longer present
+    for (const [storeId, entry] of markerById) {
+      if (!nextIds.has(storeId)) {
+        markersLayer.removeLayer(entry.marker)
+        markerById.delete(storeId)
+      }
+    }
 
     const coords: Array<[number, number]> = []
 
-    for (const pin of pins.value) {
-      const isSelected = pin.storeId === selectedStoreId.value
-      const marker = leafletRef.marker([pin.latitude, pin.longitude], {
-        icon: createStorePinIcon(leafletRef, pin.isOpen, isSelected),
-        title: pin.name,
-      })
-
-      marker.bindPopup(buildStorePopupHtml(pin, translate))
-      marker.on('popupopen', (event) => {
-        if (!isRenderingMarkers && selectedStoreId.value !== pin.storeId) {
-          internalSelectionId = pin.storeId
-          onFocusStore(pin.storeId)
-        }
-        const popupEl = event.popup.getElement()
-        const btn = popupEl?.querySelector<HTMLButtonElement>('[data-open-store-id]')
-        if (btn) {
-          btn.onclick = () => onSelectStore(pin.storeId)
-        }
-      })
-      marker.on('popupclose', () => {
-        if (!isRenderingMarkers && selectedStoreId.value === pin.storeId) {
-          onClearSelection()
-        }
-      })
-
-      markersLayer.addLayer(marker)
-      markerById.set(pin.storeId, { marker, pin })
+    // Add newly appeared markers or update existing markers in place
+    for (const pin of nextPins) {
       coords.push([pin.latitude, pin.longitude])
+      const existing = markerById.get(pin.storeId)
+
+      if (!existing) {
+        const marker = createManagedMarker(pin)
+        if (marker) {
+          markersLayer.addLayer(marker)
+          markerById.set(pin.storeId, { marker, pin })
+        }
+        continue
+      }
+
+      const coordsChanged =
+        existing.pin.latitude !== pin.latitude || existing.pin.longitude !== pin.longitude
+      const statusChanged = hasPinStatusChanged(existing.pin, pin)
+      existing.pin = pin
+
+      if (coordsChanged) {
+        existing.marker.setLatLng([pin.latitude, pin.longitude])
+      }
+
+      if (statusChanged) {
+        existing.marker.setIcon(
+          createStorePinIcon(leafletRef, pin.isOpen, pin.storeId === selectedStoreId.value),
+        )
+        existing.marker.setPopupContent(buildStorePopupHtml(pin, translate))
+        if (existing.marker.isPopupOpen()) {
+          bindPopupAction(existing.marker, pin.storeId)
+        }
+      }
     }
 
-    isRenderingMarkers = false
+    isSyncingMarkers = false
 
     if (fitView) {
       fitBoundsToPins(coords)
-    }
-  }
-
-  function updateMarkersInPlace() {
-    if (!leafletRef || !mapInstance || !markersLayer) return
-
-    for (const pin of pins.value) {
-      const entry = markerById.get(pin.storeId)
-      if (!entry) continue
-
-      const statusChanged = hasPinStatusChanged(entry.pin, pin)
-      entry.pin = pin
-
-      if (statusChanged) {
-        entry.marker.setIcon(
-          createStorePinIcon(leafletRef, pin.isOpen, pin.storeId === selectedStoreId.value),
-        )
-        entry.marker.setPopupContent(buildStorePopupHtml(pin, translate))
-        if (entry.marker.isPopupOpen()) {
-          bindPopupAction(entry.marker, pin.storeId)
-        }
-      }
     }
   }
 
@@ -204,7 +233,6 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
       }
       leafletRef = leafletLib
 
-      // Prevent Leaflet's internal container.focus() calls from scrolling the page
       const nativeFocus = container.focus.bind(container)
       container.focus = (focusOptions?: FocusOptions) => {
         nativeFocus({ preventScroll: true, ...focusOptions })
@@ -253,7 +281,8 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
 
       mapInstance.addLayer(markersLayer)
 
-      renderMarkers(true)
+      syncMarkersIncrementally(pins.value, pins.value.length > 0)
+      pendingFitBounds = pins.value.length === 0
       syncZoomAvailability()
       isReady.value = true
 
@@ -265,12 +294,17 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
     }
   })
 
-  const pinStructureSignature = computed(() =>
-    pins.value.map((pin) => pin.storeId).join(','),
-  )
+  watch(filterKey, () => {
+    pendingFitBounds = true
+  })
 
-  watch(pinStructureSignature, () => renderMarkers(true))
-  watch(pins, () => updateMarkersInPlace())
+  watch(pins, (nextPins) => {
+    const shouldFit = pendingFitBounds
+    if (nextPins.length > 0 || shouldFit) {
+      pendingFitBounds = false
+    }
+    syncMarkersIncrementally(nextPins, shouldFit)
+  })
 
   watch(selectedStoreId, (nextId, prevId) => {
     if (!leafletRef) return

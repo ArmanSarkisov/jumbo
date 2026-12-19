@@ -20,26 +20,16 @@ export interface SnapshotGuardMetadata {
 
 /**
  * Determines whether an incoming search response should be accepted or discarded as stale.
- * Rejects responses for superseded query variables, older `asOf` timestamps for the same key,
- * or outdated schedule versions when a newer index version is already known.
+ * Rejects responses for superseded query variables or older `asOf` timestamps for the same key.
+ * Always accepts forward backend `scheduleVersion` transitions so deploys never freeze open tabs.
  */
 export function shouldAcceptSearchSnapshot(params: {
   incoming: SnapshotGuardMetadata
   expectedRequestKey: string
   lastAccepted: SnapshotGuardMetadata | null
-  knownScheduleVersion: string | null
   isFrozen: boolean
 }): boolean {
   if (params.incoming.requestKey !== params.expectedRequestKey) {
-    return false
-  }
-
-  if (
-    params.knownScheduleVersion &&
-    params.incoming.scheduleVersion !== params.knownScheduleVersion &&
-    params.lastAccepted &&
-    params.lastAccepted.scheduleVersion === params.knownScheduleVersion
-  ) {
     return false
   }
 

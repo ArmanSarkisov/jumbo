@@ -55,7 +55,7 @@ const locationTypeSelectId = useId()
           :key="item.locationType"
           :value="item.locationType"
         >
-          {{ t(`locationTypes.${item.locationType}`) }} ({{ item.count }})
+          {{ t(`locationTypes.${item.locationType}`) }}{{ activeFilterCount === 0 ? ` (${item.count})` : '' }}
         </option>
       </Select>
     </div>
@@ -73,7 +73,7 @@ const locationTypeSelectId = useId()
       <component :is="chip.icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span>{{ t(chip.labelKey) }}</span>
       <Badge
-        v-if="chip.showsOpenNowCount && openNowCount != null"
+        v-if="chip.showsOpenNowCount && openNowCount != null && activeFilterCount === 0"
         :variant="state[chip.key] ? 'dark' : 'muted'"
         size="xs"
         class="ml-0.5 px-1.5"

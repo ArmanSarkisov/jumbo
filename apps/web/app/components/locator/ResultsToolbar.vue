@@ -7,6 +7,7 @@ defineProps<{
   rangeFrom: number
   rangeTo: number
   pending: boolean
+  hasError?: boolean
   openNowCount?: number
   activeFilterCount: number
   pageSize: number
@@ -29,11 +30,11 @@ function handlePageSizeChange(rawValue: string) {
 <template>
   <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-baseline gap-2">
-      <p class="text-sm font-bold text-[#1A1A1A]">
-        <template v-if="totalCount === 1">
+      <p v-if="!hasError" class="text-sm font-bold text-jumbo-ink">
+        <template v-if="totalCount === 1 && rangeFrom > 0">
           {{ t('view.showingSingle') }}
         </template>
-        <template v-else-if="totalCount > 1">
+        <template v-else-if="totalCount > 0 && rangeFrom > 0">
           {{ t('view.showingRange', { from: rangeFrom, to: rangeTo, total: totalCount }) }}
         </template>
         <template v-else-if="!pending">
@@ -41,7 +42,7 @@ function handlePageSizeChange(rawValue: string) {
         </template>
       </p>
       <Badge
-        v-if="openNowCount != null && activeFilterCount === 0"
+        v-if="!hasError && openNowCount != null && activeFilterCount === 0"
         variant="open"
         class="py-0.5"
       >
@@ -51,7 +52,7 @@ function handlePageSizeChange(rawValue: string) {
 
     <div class="flex flex-wrap items-center gap-3">
       <div v-if="view !== 'map'" class="flex items-center gap-2">
-        <label :for="pageSizeSelectId" class="text-xs font-semibold text-[#525252]">
+        <label :for="pageSizeSelectId" class="text-xs font-semibold text-jumbo-muted">
           {{ t('view.perPage') }}
         </label>
         <Select

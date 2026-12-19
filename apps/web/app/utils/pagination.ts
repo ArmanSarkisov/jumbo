@@ -48,3 +48,21 @@ export function buildPaginationTokens(
   tokens.push(totalPages)
   return tokens
 }
+
+/**
+ * Computes 1-based display bounds for paginated results, preventing inverted
+ * ranges (e.g. "1–0" or "13–12") when live filtering empties the current page.
+ */
+export function computePaginationRange(
+  page: number,
+  pageSize: number,
+  totalCount: number,
+  visibleCount: number,
+): { from: number; to: number } {
+  if (totalCount <= 0 || visibleCount <= 0) {
+    return { from: 0, to: 0 }
+  }
+  const from = (Math.max(1, page) - 1) * pageSize + 1
+  const to = Math.min(totalCount, from + visibleCount - 1)
+  return { from, to }
+}

@@ -14,15 +14,15 @@ const { t } = useI18n()
 
 <template>
   <section>
-    <h2 class="mb-2.5 text-sm font-extrabold text-[#1A1A1A]">
+    <h3 class="mb-2.5 text-sm font-extrabold text-jumbo-ink">
       {{ t('detail.openingHours') }}
-    </h2>
-    <div class="overflow-hidden rounded-xl border border-[#E5E5E5]">
+    </h3>
+    <div class="overflow-hidden rounded-xl border border-jumbo-border">
       <table class="w-full border-collapse text-left text-sm">
         <caption class="visually-hidden">
           {{ t('detail.openingHours') }} — {{ storeName }}
         </caption>
-        <thead class="bg-[#F5F5F5] text-xs font-bold uppercase tracking-wider text-[#525252]">
+        <thead class="bg-jumbo-surface text-xs font-bold uppercase tracking-wider text-jumbo-muted">
           <tr>
             <th scope="col" class="px-4 py-2.5">{{ t('detail.dayColumn') }}</th>
             <th scope="col" class="px-4 py-2.5 text-right">{{ t('detail.hoursColumn') }}</th>
@@ -34,8 +34,8 @@ const { t } = useI18n()
             :key="day.key"
             :class="
               todayDay === day.enumValue
-                ? 'bg-[#FEF8E1] font-bold text-[#1A1A1A]'
-                : 'bg-white text-[#1A1A1A]'
+                ? 'bg-jumbo-yellow-soft font-bold text-jumbo-ink'
+                : 'bg-white text-jumbo-ink'
             "
           >
             <th scope="row" class="px-4 py-2.5 font-semibold">
@@ -54,7 +54,7 @@ const { t } = useI18n()
                 {{ openingHours[day.key]!.opensAt }} –
                 {{ openingHours[day.key]!.closesAt }}
               </template>
-              <span v-else class="text-[#525252]">
+              <span v-else class="text-jumbo-muted">
                 {{ t('status.closedDay') }}
               </span>
             </td>

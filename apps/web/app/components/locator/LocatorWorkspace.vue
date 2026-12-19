@@ -12,11 +12,14 @@ export interface PaginationSummary {
 const props = defineProps<{
   view: ViewMode
   showMap: boolean
+  shouldLoadMap: boolean
   stores: readonly StoreCardItem[]
   pending: boolean
   error: Error | null
   pagination: PaginationSummary | null
   mapPins: readonly StoreMapPinItem[]
+  mapPinsError: Error | null
+  mapFilterKey: string
   totalCount: number
   selectedStoreId: string | null
 }>()
@@ -29,6 +32,7 @@ const emit = defineEmits<{
   clearMapSelection: []
   changePage: [page: number]
   retry: []
+  retryMapPins: []
   resetFilters: []
 }>()
 
@@ -74,21 +78,29 @@ const gridColumnsClass = computed(() =>
 
     <div
       v-if="showMap"
-      :class="view === 'split' ? 'lg:sticky lg:top-20 lg:col-span-5' : 'col-span-1'"
+      :class="
+        view === 'split'
+          ? 'hidden lg:sticky lg:top-20 lg:col-span-5 lg:block'
+          : 'col-span-1'
+      "
     >
       <ClientOnly>
-        <StoreMap
+        <LazyStoreMap
+          v-if="shouldLoadMap"
           :pins="mapPins"
+          :filter-key="mapFilterKey"
           :total-matching-count="totalCount"
           :selected-store-id="selectedStoreId"
+          :error="mapPinsError"
           :height-class="view === 'map' ? 'h-[620px]' : 'h-[480px] lg:h-[620px]'"
           @select-store="emit('openDetailsById', $event)"
           @focus-store="emit('focusMapPin', $event)"
           @clear-selection="emit('clearMapSelection')"
+          @retry="emit('retryMapPins')"
         />
         <template #fallback>
           <div
-            class="flex h-[480px] items-center justify-center rounded-2xl border border-[#E5E5E5] bg-white text-sm font-semibold text-[#525252]"
+            class="flex h-[480px] items-center justify-center rounded-2xl border border-jumbo-border bg-white text-sm font-semibold text-jumbo-muted"
           >
             {{ t('map.loadingMap') }}
           </div>

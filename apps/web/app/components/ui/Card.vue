@@ -18,17 +18,17 @@ const props = withDefaults(
 
 const variantClass = computed(() => {
   if (props.variant === 'error') {
-    return 'border-[#FECACA] bg-[#FEF2F2]'
+    return 'border-[#FECACA] bg-jumbo-closed-bg'
   }
   if (props.variant === 'muted') {
-    return 'border-[#E5E5E5] bg-[#FAFAFA]'
+    return 'border-jumbo-border bg-[#FAFAFA]'
   }
   if (props.selected) {
-    return 'border-[#1A1A1A] bg-white ring-2 ring-[#FDC513]'
+    return 'border-jumbo-ink bg-white ring-2 ring-jumbo-yellow'
   }
   return props.interactive
-    ? 'border-[#E5E5E5] bg-white hover:border-[#1A1A1A]/30 hover:shadow-md'
-    : 'border-[#E5E5E5] bg-white'
+    ? 'border-jumbo-border bg-white hover:border-jumbo-ink/30 hover:shadow-md'
+    : 'border-jumbo-border bg-white'
 })
 
 const paddingClass = computed(() => {

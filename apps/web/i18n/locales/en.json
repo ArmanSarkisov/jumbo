@@ -19,7 +19,8 @@
     "closeDialog": "Close store details",
     "clearSearch": "Clear search",
     "loadingStores": "Loading stores",
-    "storeMapRegion": "Interactive map of Jumbo stores"
+    "storeMapRegion": "Interactive map of Jumbo stores",
+    "addressCopied": "Store address copied to clipboard"
   },
   "header": {
     "brand": "Jumbo",
@@ -28,7 +29,8 @@
   },
   "hero": {
     "title": "Find a Jumbo store near you",
-    "subtitle": "Explore all {count} supermarkets, pick-up points, and hubs with real-time opening hours, facilities, and map directions."
+    "subtitle": "Explore all {count} supermarkets, pick-up points, and hubs with real-time opening hours, facilities, and map directions.",
+    "subtitleGeneric": "Explore Jumbo supermarkets, pick-up points, and hubs with real-time opening hours, facilities, and map directions."
   },
   "search": {
     "label": "Search stores by name, city, street, or postal code",
@@ -146,13 +148,16 @@
     "storeIdLabel": "Store #{id}",
     "complexNumberLabel": "Complex #{number}",
     "normalizedCoordNote": "Coordinates automatically verified and corrected for map display.",
-    "noCoordinatesNote": "Map coordinates are not available for this location."
+    "noCoordinatesNote": "Map coordinates are not available for this location.",
+    "loadErrorTitle": "Store details unavailable",
+    "loadErrorDescription": "We couldn't load this store's details right now. Please try again."
   },
   "map": {
     "pinsShown": "{count} store on map | {count} stores on map",
     "excludedNote": "{count} store without map coordinates omitted | {count} stores without map coordinates omitted",
     "openDetails": "View store details",
     "loadingMap": "Loading interactive map...",
+    "errorTitle": "Couldn't load store pins on the map.",
     "resetBounds": "Reset view",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out"

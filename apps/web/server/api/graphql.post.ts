@@ -1,3 +1,21 @@
+import {
+  GetStoreByIdDocument,
+  GetStoreFilterFacetsDocument,
+  GetStoreMapPinsDocument,
+  GetStoreOpeningIndexDocument,
+  GetStoreSuggestionsDocument,
+  GetStoresDocument,
+} from '../../app/graphql/generated/graphql'
+
+const ALLOWED_QUERIES = new Set<string>([
+  GetStoresDocument.toString(),
+  GetStoreFilterFacetsDocument.toString(),
+  GetStoreByIdDocument.toString(),
+  GetStoreSuggestionsDocument.toString(),
+  GetStoreMapPinsDocument.toString(),
+  GetStoreOpeningIndexDocument.toString(),
+])
+
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
   const body = await readBody<{
@@ -6,10 +24,10 @@ export default defineEventHandler(async (event) => {
     operationName?: string
   }>(event)
 
-  if (!body || typeof body.query !== 'string') {
+  if (!body || typeof body.query !== 'string' || !ALLOWED_QUERIES.has(body.query)) {
     throw createError({
       statusCode: 400,
-      statusMessage: 'Invalid GraphQL request payload',
+      statusMessage: 'Unsupported GraphQL operation',
     })
   }
 
@@ -20,20 +38,23 @@ export default defineEventHandler(async (event) => {
         'content-type': 'application/json',
         accept: 'application/json',
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        query: body.query,
+        variables: body.variables ?? {},
+        operationName: body.operationName,
+      }),
       timeout: 10000,
+      ignoreResponseError: true,
     })
 
     setResponseStatus(event, response.status)
     setResponseHeader(event, 'cache-control', 'no-store')
     return response._data
   } catch (error) {
+    console.error('[graphql-bff] Upstream GraphQL request failed:', error)
     throw createError({
       statusCode: 502,
       statusMessage: 'Unable to reach the Jumbo Stores GraphQL service',
-      data: {
-        message: error instanceof Error ? error.message : 'Upstream GraphQL error',
-      },
     })
   }
 })

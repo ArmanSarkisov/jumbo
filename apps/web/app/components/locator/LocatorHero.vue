@@ -29,18 +29,22 @@ const { t } = useI18n()
 <template>
   <section
     aria-labelledby="main-heading"
-    class="rounded-3xl border border-black/10 bg-gradient-to-br from-[#FDC513] via-[#FDC513] to-[#F7B900] p-5 shadow-sm sm:p-7"
+    class="rounded-3xl border border-black/10 bg-gradient-to-br from-jumbo-yellow via-jumbo-yellow to-[#F7B900] p-5 shadow-sm sm:p-7"
   >
     <div class="max-w-3xl">
       <h1
         id="main-heading"
         tabindex="-1"
-        class="text-2xl font-black tracking-tight text-[#1A1A1A] outline-none sm:text-3xl lg:text-4xl"
+        class="text-2xl font-black tracking-tight text-jumbo-ink outline-none sm:text-3xl lg:text-4xl"
       >
         {{ t('hero.title') }}
       </h1>
-      <p class="mt-2 text-sm font-medium text-[#1A1A1A]/85 sm:text-base">
-        {{ t('hero.subtitle', { count: totalStores ?? 806 }) }}
+      <p class="mt-2 text-sm font-medium text-jumbo-ink/85 sm:text-base">
+        {{
+          totalStores != null
+            ? t('hero.subtitle', { count: totalStores })
+            : t('hero.subtitleGeneric')
+        }}
       </p>
     </div>
 

@@ -291,9 +291,6 @@ importers:
       vue:
         specifier: ^3.5.13
         version: 3.5.47(typescript@5.9.3)
-      vue-router:
-        specifier: ^4.5.0
-        version: 4.6.5(vue@3.5.47(typescript@5.9.3))
     devDependencies:
       '@axe-core/playwright':
         specifier: ^4.14.1
@@ -5345,11 +5342,6 @@ packages:
     engines: {node: '>= 22'}
     peerDependencies:
       vue: ^3.0.0
-
-  vue-router@4.6.5:
-    resolution: {integrity: sha512-HBoGqixpB2ej1kI17NotdOatUdKIsi3yfOQ5vhwAhcoHk90+JtwtIy7MEeOqdPi1+npmQVMEu5F+Hvw+3TU48w==}
-    peerDependencies:
-      vue: ^3.5.0
 
   vue-router@5.7.2:
     resolution: {integrity: sha512-U4C7Hm0VnweWPk2D+k0CLxtT60oxSsI5ut5nihEQQbrRJEC1pXos29V8LhD7O9Tm+XM3vWwLG7/jmkrznhdBXw==}
@@ -11167,11 +11159,6 @@ snapshots:
       '@intlify/core-base': 11.5.2
       '@intlify/devtools-types': 11.5.2
       '@intlify/shared': 11.5.2
-      '@vue/devtools-api': 6.6.4
-      vue: 3.5.47(typescript@5.9.3)
-
-  vue-router@4.6.5(vue@3.5.47(typescript@5.9.3)):
-    dependencies:
       '@vue/devtools-api': 6.6.4
       vue: 3.5.47(typescript@5.9.3)
 

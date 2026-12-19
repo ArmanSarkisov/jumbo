@@ -12,6 +12,7 @@ import {
   Wine,
 } from 'lucide-vue-next'
 import type { StoreCardItem } from '~/utils/liveStoreStatus'
+import { toSafeExternalUrl } from '~/utils/safeUrl'
 
 export type { StoreCardItem }
 
@@ -26,6 +27,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+const safeWebsiteUrl = computed(() => toSafeExternalUrl(props.store.websiteUrl))
 
 const highlightChips = computed(() => {
   const chips: Array<{ key: string; label: string; icon: Component }> = []
@@ -75,13 +78,13 @@ const extraChipsCount = computed(() => Math.max(0, highlightChips.value.length -
         <Badge variant="brand" size="xs" shape="rounded" class="tracking-wide">
           {{ t(`locationTypes.${store.facilities.locationType}`) }}
         </Badge>
-        <span class="text-xs font-medium text-[#525252]">
+        <span class="text-xs font-medium text-jumbo-muted">
           #{{ store.storeId }}
         </span>
       </div>
 
       <!-- Store Name -->
-      <h2 class="text-lg font-extrabold leading-snug tracking-tight text-[#1A1A1A]">
+      <h2 class="text-lg font-extrabold leading-snug tracking-tight text-jumbo-ink">
         {{ store.name }}
       </h2>
 
@@ -91,10 +94,10 @@ const extraChipsCount = computed(() => Math.max(0, highlightChips.value.length -
       </div>
 
       <!-- Address -->
-      <address class="mt-3 flex items-start gap-2 text-sm not-italic text-[#525252]">
-        <MapPin class="mt-0.5 h-4 w-4 shrink-0 text-[#1A1A1A]/70" aria-hidden="true" />
+      <address class="mt-3 flex items-start gap-2 text-sm not-italic text-jumbo-muted">
+        <MapPin class="mt-0.5 h-4 w-4 shrink-0 text-jumbo-ink/70" aria-hidden="true" />
         <span>
-          <span class="block font-medium text-[#1A1A1A]">
+          <span class="block font-medium text-jumbo-ink">
             {{ store.address.formattedStreet }}
           </span>
           <span class="block">
@@ -115,7 +118,7 @@ const extraChipsCount = computed(() => Math.max(0, highlightChips.value.length -
           as="li"
           variant="neutral"
         >
-          <component :is="chip.icon" class="h-3 w-3 text-[#525252]" aria-hidden="true" />
+          <component :is="chip.icon" class="h-3 w-3 text-jumbo-muted" aria-hidden="true" />
           <span>{{ chip.label }}</span>
         </Badge>
         <Badge v-if="extraChipsCount > 0" as="li" variant="muted">
@@ -151,9 +154,9 @@ const extraChipsCount = computed(() => Math.max(0, highlightChips.value.length -
       </Button>
 
       <Button
-        v-if="store.websiteUrl"
+        v-if="safeWebsiteUrl"
         variant="outline"
-        :href="store.websiteUrl"
+        :href="safeWebsiteUrl"
         target="_blank"
         rel="noopener noreferrer"
       >
@@ -167,7 +170,7 @@ const extraChipsCount = computed(() => Math.max(0, highlightChips.value.length -
       </Button>
       <span
         v-else
-        class="inline-flex min-h-10 items-center rounded-xl bg-[#F5F5F5] px-3 py-2 text-xs font-medium text-[#525252]"
+        class="inline-flex min-h-10 items-center rounded-xl bg-jumbo-surface px-3 py-2 text-xs font-medium text-jumbo-muted"
       >
         {{ t('card.websiteUnavailable') }}
       </span>

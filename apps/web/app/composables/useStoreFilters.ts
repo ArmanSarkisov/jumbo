@@ -7,7 +7,6 @@ import type { LocationType, StoreFilterInput } from '~/graphql/generated/graphql
 import {
   DEFAULT_PAGE_SIZE,
   DEFAULT_VIEW_MODE,
-  LEGACY_STORAGE_KEYS,
   PREFERENCE_COOKIE_KEYS,
   VALID_PAGE_SIZES,
   VALID_VIEW_MODES,
@@ -43,6 +42,7 @@ function parseString(value: unknown): string {
 export function useStoreFilters() {
   const route = useRoute()
   const router = useRouter()
+  const isSecureContext = useRequestURL().protocol === 'https:'
 
   // Persist display preferences in SSR-readable cookies so the server renders the user's
   // exact view mode and page size on first paint (zero CLS / hydration layout shift).
@@ -50,6 +50,7 @@ export function useStoreFilters() {
     default: () => null,
     maxAge: ONE_YEAR_SECONDS,
     sameSite: 'lax',
+    secure: isSecureContext,
     path: '/',
   })
 
@@ -57,30 +58,8 @@ export function useStoreFilters() {
     default: () => null,
     maxAge: ONE_YEAR_SECONDS,
     sameSite: 'lax',
+    secure: isSecureContext,
     path: '/',
-  })
-
-  // One-time cleanup/migration if an older localStorage preference exists without a cookie
-  onMounted(() => {
-    try {
-      const legacySize = window.localStorage.getItem(LEGACY_STORAGE_KEYS.pageSize)
-      if (legacySize && pageSizeCookie.value == null) {
-        pageSizeCookie.value = parseStoredPageSize(legacySize)
-      }
-      if (legacySize !== null) {
-        window.localStorage.removeItem(LEGACY_STORAGE_KEYS.pageSize)
-      }
-
-      const legacyView = window.localStorage.getItem(LEGACY_STORAGE_KEYS.viewMode)
-      if (legacyView && viewCookie.value == null) {
-        viewCookie.value = parseStoredViewMode(legacyView)
-      }
-      if (legacyView !== null) {
-        window.localStorage.removeItem(LEGACY_STORAGE_KEYS.viewMode)
-      }
-    } catch {
-      // Ignore storage access errors in restricted browsing modes
-    }
   })
 
   const pageSize = computed(() =>

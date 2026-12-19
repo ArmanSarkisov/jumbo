@@ -16,7 +16,7 @@ useHead(() => ({
 </script>
 
 <template>
-  <div class="flex min-h-dvh flex-col bg-[#F5F5F5] text-[#1A1A1A]">
+  <div class="flex min-h-dvh flex-col bg-jumbo-surface text-jumbo-ink">
     <AppHeader />
     <div class="flex-1">
       <NuxtPage />

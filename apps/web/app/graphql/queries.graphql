@@ -120,6 +120,9 @@ query GetStores(
       ...StoreSummaryFields
     }
   }
+}
+
+query GetStoreFilterFacets($at: String) {
   storeFilterFacets(at: $at) {
     asOf
     scheduleVersion
@@ -184,8 +187,4 @@ query GetStoreOpeningIndex {
       }
     }
   }
-}
-
-query GetServerTime {
-  serverTime
 }

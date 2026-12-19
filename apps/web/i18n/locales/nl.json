@@ -19,7 +19,8 @@
     "closeDialog": "Sluit winkeldetails",
     "clearSearch": "Zoekopdracht wissen",
     "loadingStores": "Winkels worden geladen",
-    "storeMapRegion": "Interactieve kaart met Jumbo winkels"
+    "storeMapRegion": "Interactieve kaart met Jumbo winkels",
+    "addressCopied": "Winkeladres gekopieerd naar klembord"
   },
   "header": {
     "brand": "Jumbo",
@@ -28,7 +29,8 @@
   },
   "hero": {
     "title": "Vind een Jumbo winkel bij jou in de buurt",
-    "subtitle": "Ontdek alle {count} supermarkten, afhaalpunten en hubs met actuele openingstijden, faciliteiten en locaties op de kaart."
+    "subtitle": "Ontdek alle {count} supermarkten, afhaalpunten en hubs met actuele openingstijden, faciliteiten en locaties op de kaart.",
+    "subtitleGeneric": "Ontdek Jumbo supermarkten, afhaalpunten en hubs met actuele openingstijden, faciliteiten en locaties op de kaart."
   },
   "search": {
     "label": "Zoek winkels op naam, plaats, straat of postcode",
@@ -146,13 +148,16 @@
     "storeIdLabel": "Winkel #{id}",
     "complexNumberLabel": "Complex #{number}",
     "normalizedCoordNote": "Coördinaten automatisch gecontroleerd en gecorrigeerd voor kaartweergave.",
-    "noCoordinatesNote": "Voor deze locatie zijn geen kaartcoördinaten beschikbaar."
+    "noCoordinatesNote": "Voor deze locatie zijn geen kaartcoördinaten beschikbaar.",
+    "loadErrorTitle": "Winkeldetails niet beschikbaar",
+    "loadErrorDescription": "We konden de winkeldetails nu niet laden. Probeer het opnieuw."
   },
   "map": {
     "pinsShown": "{count} winkel op kaart | {count} winkels op kaart",
     "excludedNote": "{count} winkel zonder kaartcoördinaten weggelaten | {count} winkels zonder kaartcoördinaten weggelaten",
     "openDetails": "Bekijk winkeldetails",
     "loadingMap": "Interactieve kaart wordt geladen...",
+    "errorTitle": "Kon de winkels op de kaart niet laden.",
     "resetBounds": "Reset weergave",
     "zoomIn": "Inzoomen",
     "zoomOut": "Uitzoomen"

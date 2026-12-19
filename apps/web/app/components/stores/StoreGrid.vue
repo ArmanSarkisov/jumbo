@@ -29,13 +29,13 @@ const { t } = useI18n()
     padding="lg"
     class="text-center"
   >
-    <div class="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#FEE2E2] text-[#991B1B]">
+    <div class="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#FEE2E2] text-jumbo-closed">
       <AlertTriangle class="h-6 w-6" aria-hidden="true" />
     </div>
-    <h2 class="text-lg font-extrabold text-[#1A1A1A]">
+    <h2 class="text-lg font-extrabold text-jumbo-ink">
       {{ t('states.errorTitle') }}
     </h2>
-    <p class="mx-auto mt-1.5 max-w-md text-sm text-[#525252]">
+    <p class="mx-auto mt-1.5 max-w-md text-sm text-jumbo-muted">
       {{ t('states.errorDescription') }}
     </p>
     <Button
@@ -66,13 +66,13 @@ const { t } = useI18n()
     padding="lg"
     class="text-center"
   >
-    <div class="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#FEF8E1] text-[#1A1A1A]">
+    <div class="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-full bg-jumbo-yellow-soft text-jumbo-ink">
       <SearchX class="h-6 w-6" aria-hidden="true" />
     </div>
-    <h2 class="text-lg font-extrabold text-[#1A1A1A]">
+    <h2 class="text-lg font-extrabold text-jumbo-ink">
       {{ t('states.emptyTitle') }}
     </h2>
-    <p class="mx-auto mt-1.5 max-w-md text-sm text-[#525252]">
+    <p class="mx-auto mt-1.5 max-w-md text-sm text-jumbo-muted">
       {{ t('states.emptyDescription') }}
     </p>
     <Button

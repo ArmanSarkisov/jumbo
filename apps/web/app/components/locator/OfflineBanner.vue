@@ -12,7 +12,7 @@ const { t } = useI18n()
   <div
     v-if="visible"
     role="status"
-    class="mb-4 flex items-center gap-2.5 rounded-xl border border-[#F59E0B]/40 bg-[#FEF8E1] px-4 py-3 text-xs font-semibold text-[#1A1A1A]"
+    class="mb-4 flex items-center gap-2.5 rounded-xl border border-[#F59E0B]/40 bg-jumbo-yellow-soft px-4 py-3 text-xs font-semibold text-jumbo-ink"
   >
     <WifiOff class="h-4 w-4 shrink-0" aria-hidden="true" />
     <span>{{ t('states.offlineNotice') }}</span>

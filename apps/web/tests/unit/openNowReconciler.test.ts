@@ -16,11 +16,11 @@ describe('openNow membership reconciliation & snapshot guards', () => {
     expect(hasOpenMembershipChanged(before, afterIdentical)).toBe(false)
   })
 
-  it('rejects responses for superseded query variables, older asOf timestamps, or stale schedule versions', () => {
+  it('rejects responses for superseded query variables or older asOf timestamps', () => {
     const lastAccepted = {
       requestKey: '{"filter":{"openNow":true},"page":1,"pageSize":12,"at":null}',
       asOfMs: Date.parse('2026-01-12T20:00:00.000Z'),
-      scheduleVersion: 'v1-newversion01',
+      scheduleVersion: 'v1-version01',
     }
 
     // Superseded variables (user changed filter while request was in flight)
@@ -29,11 +29,10 @@ describe('openNow membership reconciliation & snapshot guards', () => {
         incoming: {
           requestKey: '{"filter":{"openNow":false},"page":1,"pageSize":12,"at":null}',
           asOfMs: Date.parse('2026-01-12T20:01:00.000Z'),
-          scheduleVersion: 'v1-newversion01',
+          scheduleVersion: 'v1-version01',
         },
         expectedRequestKey: lastAccepted.requestKey,
         lastAccepted,
-        knownScheduleVersion: 'v1-newversion01',
         isFrozen: false,
       }),
     ).toBe(false)
@@ -44,26 +43,10 @@ describe('openNow membership reconciliation & snapshot guards', () => {
         incoming: {
           requestKey: lastAccepted.requestKey,
           asOfMs: Date.parse('2026-01-12T19:59:50.000Z'),
-          scheduleVersion: 'v1-newversion01',
+          scheduleVersion: 'v1-version01',
         },
         expectedRequestKey: lastAccepted.requestKey,
         lastAccepted,
-        knownScheduleVersion: 'v1-newversion01',
-        isFrozen: false,
-      }),
-    ).toBe(false)
-
-    // Outdated schedule version after index replacement
-    expect(
-      shouldAcceptSearchSnapshot({
-        incoming: {
-          requestKey: lastAccepted.requestKey,
-          asOfMs: Date.parse('2026-01-12T20:01:00.000Z'),
-          scheduleVersion: 'v1-oldversion00',
-        },
-        expectedRequestKey: lastAccepted.requestKey,
-        lastAccepted,
-        knownScheduleVersion: 'v1-newversion01',
         isFrozen: false,
       }),
     ).toBe(false)
@@ -74,11 +57,46 @@ describe('openNow membership reconciliation & snapshot guards', () => {
         incoming: {
           requestKey: lastAccepted.requestKey,
           asOfMs: Date.parse('2026-01-12T20:01:00.000Z'),
-          scheduleVersion: 'v1-newversion01',
+          scheduleVersion: 'v1-version01',
         },
         expectedRequestKey: lastAccepted.requestKey,
         lastAccepted,
-        knownScheduleVersion: 'v1-newversion01',
+        isFrozen: false,
+      }),
+    ).toBe(true)
+  })
+
+  it('accepts forward backend scheduleVersion updates without freezing open tabs (CR-001)', () => {
+    const lastAccepted = {
+      requestKey: 'filter=A',
+      asOfMs: Date.parse('2026-01-12T20:00:00.000Z'),
+      scheduleVersion: 'v1-old-hash',
+    }
+
+    // New filter request returning a freshly deployed backend scheduleVersion
+    expect(
+      shouldAcceptSearchSnapshot({
+        incoming: {
+          requestKey: 'filter=B',
+          asOfMs: Date.parse('2026-01-12T20:01:00.000Z'),
+          scheduleVersion: 'v1-new-hash',
+        },
+        expectedRequestKey: 'filter=B',
+        lastAccepted,
+        isFrozen: false,
+      }),
+    ).toBe(true)
+
+    // Same filter request with newer asOf and newly deployed scheduleVersion
+    expect(
+      shouldAcceptSearchSnapshot({
+        incoming: {
+          requestKey: 'filter=A',
+          asOfMs: Date.parse('2026-01-12T20:01:00.000Z'),
+          scheduleVersion: 'v1-new-hash',
+        },
+        expectedRequestKey: 'filter=A',
+        lastAccepted,
         isFrozen: false,
       }),
     ).toBe(true)

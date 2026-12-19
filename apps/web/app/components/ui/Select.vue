@@ -39,14 +39,14 @@ const iconRightClass = computed(() =>
     <select
       :id="id"
       :value="modelValue"
-      class="min-h-9 cursor-pointer appearance-none border border-[#D4D4D4] bg-white text-xs text-[#1A1A1A] transition-colors hover:border-[#1A1A1A]"
+      class="min-h-9 cursor-pointer appearance-none border border-[#D4D4D4] bg-white text-xs text-jumbo-ink transition-colors hover:border-jumbo-ink"
       :class="selectClasses"
       @change="handleChange"
     >
       <slot />
     </select>
     <ChevronDown
-      class="pointer-events-none absolute h-3.5 w-3.5 text-[#525252]"
+      class="pointer-events-none absolute h-3.5 w-3.5 text-jumbo-muted"
       :class="iconRightClass"
       aria-hidden="true"
     />

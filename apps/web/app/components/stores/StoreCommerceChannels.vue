@@ -32,9 +32,9 @@ const channels = computed(() => [
 
 <template>
   <section>
-    <h2 class="mb-2.5 text-sm font-extrabold text-[#1A1A1A]">
+    <h3 class="mb-2.5 text-sm font-extrabold text-jumbo-ink">
       {{ t('commerce.title') }}
-    </h2>
+    </h3>
     <ul role="list" class="grid gap-2.5 sm:grid-cols-3">
       <li
         v-for="channel in channels"
@@ -42,8 +42,8 @@ const channels = computed(() => [
         class="flex items-center gap-2.5 rounded-xl border p-3 text-xs font-semibold"
         :class="
           channel.available
-            ? 'border-[#BBF7D0] bg-[#E8F5EC] text-[#146C2E]'
-            : 'border-[#E5E5E5] bg-[#F5F5F5] text-[#525252]'
+            ? 'border-[#BBF7D0] bg-jumbo-open-bg text-jumbo-open'
+            : 'border-jumbo-border bg-jumbo-surface text-jumbo-muted'
         "
       >
         <component :is="channel.icon" class="h-4 w-4 shrink-0" aria-hidden="true" />

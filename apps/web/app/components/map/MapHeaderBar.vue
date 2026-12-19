@@ -15,13 +15,13 @@ const { t } = useI18n()
 
 <template>
   <div
-    class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E5E5] bg-[#FAFAFA] px-4 py-2.5 text-xs"
+    class="flex flex-wrap items-center justify-between gap-2 border-b border-jumbo-border bg-[#FAFAFA] px-4 py-2.5 text-xs"
   >
     <div class="flex flex-wrap items-center gap-2">
-      <span class="font-bold text-[#1A1A1A]">
+      <span class="font-bold text-jumbo-ink">
         {{ t('map.pinsShown', pinsCount) }}
       </span>
-      <span v-if="omittedCount > 0" class="text-[#525252]">
+      <span v-if="omittedCount > 0" class="text-jumbo-muted">
         · {{ t('map.excludedNote', omittedCount) }}
       </span>
     </div>

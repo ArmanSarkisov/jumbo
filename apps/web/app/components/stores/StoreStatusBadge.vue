@@ -44,7 +44,7 @@ const badgeVariant = computed<BadgeVariant>(() => {
     <span
       v-if="summary.detailLabel"
       class="text-xs font-semibold"
-      :class="summary.tone === 'open' ? 'text-[#146C2E]' : 'text-[#525252]'"
+      :class="summary.tone === 'open' ? 'text-jumbo-open' : 'text-jumbo-muted'"
     >
       {{ summary.detailLabel }}
     </span>

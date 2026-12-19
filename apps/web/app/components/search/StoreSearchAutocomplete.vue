@@ -22,7 +22,8 @@ const { suggestions, isLoading, fetchSuggestions, clearSuggestions } = useStoreA
 const searchText = ref(props.modelValue)
 const isOpen = ref(false)
 const selectedSuggestion = ref<StoreSuggestion | null>(null)
-let suppressNextFormSubmit = false
+const hasUserHighlightedOption = ref(false)
+let selectedInCurrentTurn = false
 
 watch(
   () => props.modelValue,
@@ -32,6 +33,12 @@ watch(
     }
   },
 )
+
+watch(isOpen, (open) => {
+  if (!open) {
+    hasUserHighlightedOption.value = false
+  }
+})
 
 const citySuggestions = computed(() =>
   suggestions.value.filter((item) => item.kind === 'CITY'),
@@ -47,6 +54,7 @@ const showDropdown = computed(
 
 function handleSearchTermChange(nextTerm: string) {
   searchText.value = nextTerm
+  hasUserHighlightedOption.value = false
   emit('update:modelValue', nextTerm)
   fetchSuggestions(nextTerm)
   isOpen.value = nextTerm.trim().length >= 2
@@ -54,12 +62,13 @@ function handleSearchTermChange(nextTerm: string) {
 
 function handleSuggestionSelect(item: StoreSuggestion | null) {
   if (!item) return
-  suppressNextFormSubmit = true
-  setTimeout(() => {
-    suppressNextFormSubmit = false
-  }, 50)
+  selectedInCurrentTurn = true
+  queueMicrotask(() => {
+    selectedInCurrentTurn = false
+  })
 
   isOpen.value = false
+  hasUserHighlightedOption.value = false
   clearSuggestions()
   selectedSuggestion.value = null
 
@@ -78,28 +87,39 @@ function handleSuggestionSelect(item: StoreSuggestion | null) {
 }
 
 function handleFormSubmit() {
-  if (suppressNextFormSubmit) {
-    suppressNextFormSubmit = false
+  if (selectedInCurrentTurn) {
+    selectedInCurrentTurn = false
     return
   }
   isOpen.value = false
+  hasUserHighlightedOption.value = false
   clearSuggestions()
   emit('submit', searchText.value.trim())
 }
 
 function handleInputKeydown(event: KeyboardEvent) {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (showDropdown.value && suggestions.value.length > 0) {
+      hasUserHighlightedOption.value = true
+    }
+    return
+  }
+
   if (event.key === 'Enter') {
     // IME-safe Enter handling (Chrome/Firefox/Safari keyCode 229 fallback)
     if (event.isComposing || event.keyCode === 229) {
       event.preventDefault()
       return
     }
-    if (!showDropdown.value || suggestions.value.length === 0) {
+    // Only let Reka UI select a suggestion when the user explicitly navigated the list
+    if (!showDropdown.value || suggestions.value.length === 0 || !hasUserHighlightedOption.value) {
       event.preventDefault()
+      event.stopPropagation()
       handleFormSubmit()
     }
   } else if (event.key === 'Escape') {
     isOpen.value = false
+    hasUserHighlightedOption.value = false
   }
 }
 
@@ -107,6 +127,7 @@ function handleClear() {
   searchText.value = ''
   selectedSuggestion.value = null
   isOpen.value = false
+  hasUserHighlightedOption.value = false
   clearSuggestions()
   emit('update:modelValue', '')
   emit('clear')
@@ -119,7 +140,7 @@ function handleClear() {
     class="relative w-full"
     @submit.prevent="handleFormSubmit"
   >
-    <label :for="inputId" class="mb-1.5 block text-sm font-semibold text-[#1A1A1A]">
+    <label :for="inputId" class="mb-1.5 block text-sm font-semibold text-jumbo-ink">
       {{ t('search.label') }}
     </label>
 
@@ -134,10 +155,10 @@ function handleClear() {
     >
       <ComboboxAnchor class="flex w-full items-stretch gap-2">
         <div
-          class="relative flex flex-1 items-center rounded-xl border-2 border-[#1A1A1A]/15 bg-white shadow-xs transition-colors focus-within:border-[#1A1A1A]"
+          class="relative flex flex-1 items-center rounded-xl border-2 border-jumbo-ink/15 bg-white shadow-xs transition-colors focus-within:border-jumbo-ink"
         >
           <Search
-            class="pointer-events-none ml-3.5 h-5 w-5 shrink-0 text-[#525252]"
+            class="pointer-events-none ml-3.5 h-5 w-5 shrink-0 text-jumbo-muted"
             aria-hidden="true"
           />
           <ComboboxInput
@@ -146,16 +167,16 @@ function handleClear() {
             type="search"
             autocomplete="off"
             :placeholder="t('search.placeholder')"
-            class="min-h-12 w-full bg-transparent px-3 py-2.5 text-base text-[#1A1A1A] placeholder:text-[#737373] focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+            class="min-h-12 w-full bg-transparent px-3 py-2.5 text-base text-jumbo-ink placeholder:text-[#737373] focus:outline-none [&::-webkit-search-cancel-button]:hidden"
             @update:model-value="handleSearchTermChange"
             @focus="isOpen = searchText.trim().length >= 2 && suggestions.length > 0"
-            @keydown="handleInputKeydown"
+            @keydown.capture="handleInputKeydown"
           />
           <button
             v-if="searchText.length > 0"
             type="button"
             :aria-label="t('a11y.clearSearch')"
-            class="mr-2 inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-lg text-[#525252] transition-colors hover:bg-[#F5F5F5] hover:text-[#1A1A1A]"
+            class="mr-2 inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-lg text-jumbo-muted transition-colors hover:bg-jumbo-surface hover:text-jumbo-ink"
             @click="handleClear"
           >
             <X class="h-4 w-4" aria-hidden="true" />

@@ -11,11 +11,6 @@ export const PREFERENCE_COOKIE_KEYS = {
   viewMode: 'jumbo_view_mode',
 } as const
 
-export const LEGACY_STORAGE_KEYS = {
-  pageSize: 'jumbo-store-locator:pageSize',
-  viewMode: 'jumbo-store-locator:viewMode',
-} as const
-
 export function parseStoredPageSize(raw: string | number | null | undefined): number {
   if (raw == null || raw === '') return DEFAULT_PAGE_SIZE
   const parsed = typeof raw === 'number' ? raw : Number.parseInt(raw, 10)

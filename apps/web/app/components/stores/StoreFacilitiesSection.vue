@@ -16,9 +16,9 @@ const enabledFlags = computed(() =>
 
 <template>
   <section>
-    <h2 class="mb-2.5 text-sm font-extrabold text-[#1A1A1A]">
+    <h3 class="mb-2.5 text-sm font-extrabold text-jumbo-ink">
       {{ t('detail.facilitiesTitle') }}
-    </h2>
+    </h3>
     <div class="mb-3 flex flex-wrap gap-2">
       <Badge variant="brand" class="px-3">
         <Car class="h-3.5 w-3.5" aria-hidden="true" />
@@ -45,7 +45,7 @@ const enabledFlags = computed(() =>
         {{ t(`facilities.${flagKey}`) }}
       </Badge>
     </ul>
-    <p v-else class="text-xs text-[#525252]">
+    <p v-else class="text-xs text-jumbo-muted">
       {{ t('detail.noExtraFacilities') }}
     </p>
   </section>

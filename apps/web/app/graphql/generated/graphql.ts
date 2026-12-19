@@ -312,7 +312,14 @@ export type GetStoresQueryVariables = Exact<{
 }>;
 
 
-export type GetStoresQuery = { __typename?: 'Query', stores: { __typename?: 'StoreConnection', asOf: string, scheduleVersion: string, totalCount: number, page: number, pageSize: number, totalPages: number, hasNextPage: boolean, hasPreviousPage: boolean, items: Array<{ __typename?: 'Store', storeId: string, complexNumber: number, name: string, websiteUrl?: string | null, address: { __typename?: 'StoreAddress', street: string, houseNumber?: string | null, postalCode: string, formattedPostalCode: string, city: string, displayCity: string, state?: string | null, countryCode: string, formattedStreet: string, formattedAddress: string }, coordinates?: { __typename?: 'GeoCoordinates', latitude: number, longitude: number, wasNormalized: boolean } | null, facilities: { __typename?: 'StoreFacilities', locationType: LocationType, parking: ParkingType, pickUpType: PickUpType, selfScan: boolean, selfCheckout: boolean, wifi: boolean, flowers: boolean, liquorService: boolean, pharmacy: boolean, postOffice: boolean, photoService: boolean, dryCleaning: boolean, kitchen: boolean, cookingStudio: boolean }, commerce: { __typename?: 'StoreCommerce', inStore: { __typename?: 'CommerceChannel', available: boolean }, homeDelivery: { __typename?: 'CommerceChannel', available: boolean }, collection: { __typename?: 'CommerceChannel', available: boolean } }, openingHours: { __typename?: 'WeeklyOpeningHours', monday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, tuesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, wednesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, thursday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, friday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, saturday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, sunday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null }, openingStatus: { __typename?: 'OpeningStatus', isOpen: boolean, hasOpeningHours: boolean, todayDay: DayOfWeek, closesAt?: string | null, closesAtInstant?: string | null, nextOpening?: { __typename?: 'NextOpening', relation: OpeningRelation, dayOfWeek: DayOfWeek, opensAt: string, daysAhead: number, instant: string } | null } }> }, storeFilterFacets: { __typename?: 'StoreFilterFacets', asOf: string, scheduleVersion: string, totalStores: number, openNowCount: number, locationTypes: Array<{ __typename?: 'LocationTypeCount', locationType: LocationType, count: number }> } };
+export type GetStoresQuery = { __typename?: 'Query', stores: { __typename?: 'StoreConnection', asOf: string, scheduleVersion: string, totalCount: number, page: number, pageSize: number, totalPages: number, hasNextPage: boolean, hasPreviousPage: boolean, items: Array<{ __typename?: 'Store', storeId: string, complexNumber: number, name: string, websiteUrl?: string | null, address: { __typename?: 'StoreAddress', street: string, houseNumber?: string | null, postalCode: string, formattedPostalCode: string, city: string, displayCity: string, state?: string | null, countryCode: string, formattedStreet: string, formattedAddress: string }, coordinates?: { __typename?: 'GeoCoordinates', latitude: number, longitude: number, wasNormalized: boolean } | null, facilities: { __typename?: 'StoreFacilities', locationType: LocationType, parking: ParkingType, pickUpType: PickUpType, selfScan: boolean, selfCheckout: boolean, wifi: boolean, flowers: boolean, liquorService: boolean, pharmacy: boolean, postOffice: boolean, photoService: boolean, dryCleaning: boolean, kitchen: boolean, cookingStudio: boolean }, commerce: { __typename?: 'StoreCommerce', inStore: { __typename?: 'CommerceChannel', available: boolean }, homeDelivery: { __typename?: 'CommerceChannel', available: boolean }, collection: { __typename?: 'CommerceChannel', available: boolean } }, openingHours: { __typename?: 'WeeklyOpeningHours', monday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, tuesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, wednesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, thursday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, friday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, saturday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, sunday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null }, openingStatus: { __typename?: 'OpeningStatus', isOpen: boolean, hasOpeningHours: boolean, todayDay: DayOfWeek, closesAt?: string | null, closesAtInstant?: string | null, nextOpening?: { __typename?: 'NextOpening', relation: OpeningRelation, dayOfWeek: DayOfWeek, opensAt: string, daysAhead: number, instant: string } | null } }> } };
+
+export type GetStoreFilterFacetsQueryVariables = Exact<{
+  at?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type GetStoreFilterFacetsQuery = { __typename?: 'Query', storeFilterFacets: { __typename?: 'StoreFilterFacets', asOf: string, scheduleVersion: string, totalStores: number, openNowCount: number, locationTypes: Array<{ __typename?: 'LocationTypeCount', locationType: LocationType, count: number }> } };
 
 export type GetStoreByIdQueryVariables = Exact<{
   storeId: Scalars['ID']['input'];
@@ -342,11 +349,6 @@ export type GetStoreOpeningIndexQueryVariables = Exact<{ [key: string]: never; }
 
 
 export type GetStoreOpeningIndexQuery = { __typename?: 'Query', storeOpeningIndex: { __typename?: 'StoreOpeningIndex', scheduleVersion: string, serverTime: string, entries: Array<{ __typename?: 'StoreOpeningIndexEntry', storeId: string, openingHours: { __typename?: 'WeeklyOpeningHours', monday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, tuesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, wednesday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, thursday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, friday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, saturday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null, sunday?: { __typename?: 'DayOpeningHours', opensAt: string, closesAt: string } | null } }> } };
-
-export type GetServerTimeQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type GetServerTimeQuery = { __typename?: 'Query', serverTime: string };
 
 export class TypedDocumentString<TResult, TVariables>
   extends String
@@ -530,16 +532,6 @@ export const GetStoresDocument = new TypedDocumentString(`
       ...StoreSummaryFields
     }
   }
-  storeFilterFacets(at: $at) {
-    asOf
-    scheduleVersion
-    totalStores
-    openNowCount
-    locationTypes {
-      locationType
-      count
-    }
-  }
 }
     fragment StoreOpeningStatusFields on OpeningStatus {
   isOpen
@@ -641,6 +633,20 @@ fragment StoreSummaryFields on Store {
     ...StoreOpeningStatusFields
   }
 }`) as unknown as TypedDocumentString<GetStoresQuery, GetStoresQueryVariables>;
+export const GetStoreFilterFacetsDocument = new TypedDocumentString(`
+    query GetStoreFilterFacets($at: String) {
+  storeFilterFacets(at: $at) {
+    asOf
+    scheduleVersion
+    totalStores
+    openNowCount
+    locationTypes {
+      locationType
+      count
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<GetStoreFilterFacetsQuery, GetStoreFilterFacetsQueryVariables>;
 export const GetStoreByIdDocument = new TypedDocumentString(`
     query GetStoreById($storeId: ID!, $at: String) {
   store(storeId: $storeId, at: $at) {
@@ -827,8 +833,3 @@ export const GetStoreOpeningIndexDocument = new TypedDocumentString(`
     closesAt
   }
 }`) as unknown as TypedDocumentString<GetStoreOpeningIndexQuery, GetStoreOpeningIndexQueryVariables>;
-export const GetServerTimeDocument = new TypedDocumentString(`
-    query GetServerTime {
-  serverTime
-}
-    `) as unknown as TypedDocumentString<GetServerTimeQuery, GetServerTimeQueryVariables>;

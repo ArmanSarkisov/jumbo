@@ -69,23 +69,23 @@ const sizeClass = computed(() => {
 const variantClass = computed(() => {
   switch (props.variant) {
     case 'primary':
-      return 'border border-transparent bg-[#FDC513] text-[#1A1A1A] hover:bg-[#EAB308]'
+      return 'border border-transparent bg-jumbo-yellow text-jumbo-ink hover:bg-jumbo-yellow-hover'
     case 'dark':
-      return 'border border-transparent bg-[#1A1A1A] text-[#FDC513] hover:bg-[#2C2C2C]'
+      return 'border border-transparent bg-jumbo-ink text-jumbo-yellow hover:bg-jumbo-charcoal'
     case 'outline':
       return props.active
-        ? 'border border-[#1A1A1A] bg-[#1A1A1A] text-[#FDC513]'
-        : 'border border-[#D4D4D4] bg-white text-[#1A1A1A] hover:border-[#1A1A1A] hover:bg-[#FEF8E1]'
+        ? 'border border-jumbo-ink bg-jumbo-ink text-jumbo-yellow'
+        : 'border border-[#D4D4D4] bg-white text-jumbo-ink hover:border-jumbo-ink hover:bg-jumbo-yellow-soft'
     case 'ghost':
       return props.active
-        ? 'border border-transparent bg-[#1A1A1A] text-[#FDC513]'
-        : 'border border-transparent bg-transparent text-[#1A1A1A] hover:bg-black/5'
+        ? 'border border-transparent bg-jumbo-ink text-jumbo-yellow'
+        : 'border border-transparent bg-transparent text-jumbo-ink hover:bg-black/5'
     case 'chip':
       return props.active
-        ? 'border border-[#1A1A1A] bg-[#FDC513] text-[#1A1A1A] shadow-2xs'
-        : 'border border-[#D4D4D4] bg-white text-[#1A1A1A] hover:border-[#1A1A1A] hover:bg-[#FEF8E1]'
+        ? 'border border-jumbo-ink bg-jumbo-yellow text-jumbo-ink shadow-2xs'
+        : 'border border-[#D4D4D4] bg-white text-jumbo-ink hover:border-jumbo-ink hover:bg-jumbo-yellow-soft'
     case 'chip-dark':
-      return 'border border-transparent bg-[#1A1A1A] text-[#FDC513] hover:bg-[#2C2C2C]'
+      return 'border border-transparent bg-jumbo-ink text-jumbo-yellow hover:bg-jumbo-charcoal'
     default:
       return ''
   }

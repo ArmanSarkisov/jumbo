@@ -58,9 +58,8 @@ function normalizeEntries(
 }
 
 /**
- * Loads and caches the compact versioned schedule index for all 806 stores so
- * global open counts and off-page open-set membership transitions are computed locally
- * in < 1 ms per minute tick.
+ * Lazily loads and caches the compact versioned schedule index for all 806 stores
+ * when live `openNow` membership tracking is needed, computing open store IDs in < 1 ms.
  */
 export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
   const { execute } = useGraphqlClient()
@@ -69,13 +68,13 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
   const scheduleById = shallowRef<ReadonlyMap<string, StoreScheduleEntry['openingHours']>>(new Map())
   const scheduleVersion = ref<string | null>(null)
   const fetchedAtMs = ref<number>(0)
-  const isLoading = ref(false)
   const hasError = ref(false)
+  const hasBeenRequested = ref(false)
 
   let inFlightLoad: Promise<void> | null = null
+  let activeAbortController: AbortController | null = null
   let retryAttempts = 0
   let retryTimer: ReturnType<typeof setTimeout> | null = null
-  let hourlyRefreshTimer: ReturnType<typeof setTimeout> | null = null
 
   const isReady = computed(() => scheduleEntries.value !== null && scheduleEntries.value.length > 0)
 
@@ -108,20 +107,6 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
     return computeOpenStoreIds(entries, timestampMs)
   }
 
-  function scheduleStaggeredHourlyRefresh() {
-    if (!import.meta.client) return
-    if (hourlyRefreshTimer) clearTimeout(hourlyRefreshTimer)
-    // Stagger between 55 and 65 minutes to avoid thundering herds in long sessions
-    const jitterMs = Math.floor(Math.random() * 10 * 60_000)
-    const delayMs = 55 * 60_000 + jitterMs
-    hourlyRefreshTimer = setTimeout(() => {
-      if (document.visibilityState === 'visible') {
-        void loadIndex({ force: true })
-      }
-      scheduleStaggeredHourlyRefresh()
-    }, delayMs)
-  }
-
   function scheduleRetryWithBackoff() {
     if (!import.meta.client || retryAttempts >= MAX_RETRY_ATTEMPTS) return
     if (retryTimer) clearTimeout(retryTimer)
@@ -137,6 +122,7 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
 
   async function loadIndex(options: { expectedVersion?: string | null; force?: boolean } = {}) {
     if (!import.meta.client) return
+    hasBeenRequested.value = true
 
     const nowMs = Date.now()
     const versionMatches =
@@ -147,7 +133,6 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
       return
     }
 
-    // Try sessionStorage cache first when version matches and cache is fresh
     if (!options.force && !isReady.value) {
       const cached = readCachedIndex()
       if (
@@ -167,10 +152,14 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
       return inFlightLoad
     }
 
-    isLoading.value = true
+    activeAbortController?.abort()
+    activeAbortController = new AbortController()
+    const signal = activeAbortController.signal
+
     inFlightLoad = (async () => {
       try {
-        const result = await execute(GetStoreOpeningIndexDocument)
+        const result = await execute(GetStoreOpeningIndexDocument, undefined, { signal })
+        if (signal.aborted) return
         const payload = result.storeOpeningIndex
         setNormalizedEntries(normalizeEntries(payload.entries))
         scheduleVersion.value = payload.scheduleVersion
@@ -187,10 +176,10 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
           entries: payload.entries,
         })
       } catch {
+        if (signal.aborted) return
         hasError.value = true
         scheduleRetryWithBackoff()
       } finally {
-        isLoading.value = false
         inFlightLoad = null
       }
     })()
@@ -199,7 +188,7 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
   }
 
   function ensureVersion(serverScheduleVersion: string | null | undefined) {
-    if (!import.meta.client || !serverScheduleVersion) return
+    if (!import.meta.client || !serverScheduleVersion || !hasBeenRequested.value) return
     if (scheduleVersion.value && scheduleVersion.value !== serverScheduleVersion) {
       void loadIndex({ expectedVersion: serverScheduleVersion, force: true })
     } else if (!isReady.value && !inFlightLoad) {
@@ -208,24 +197,19 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
   }
 
   function checkExpiryOnResume() {
-    if (!import.meta.client) return
+    if (!import.meta.client || !hasBeenRequested.value) return
     if (!isReady.value || Date.now() - fetchedAtMs.value >= INDEX_TTL_MS) {
       void loadIndex({ force: !isReady.value })
     }
   }
 
-  onMounted(() => {
-    scheduleStaggeredHourlyRefresh()
-  })
-
   onBeforeUnmount(() => {
+    activeAbortController?.abort()
     if (retryTimer) clearTimeout(retryTimer)
-    if (hourlyRefreshTimer) clearTimeout(hourlyRefreshTimer)
   })
 
   return {
     isReady,
-    isLoading: readonly(isLoading),
     hasError: readonly(hasError),
     scheduleVersion: readonly(scheduleVersion),
     openStoreIds,

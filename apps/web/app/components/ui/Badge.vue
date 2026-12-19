@@ -29,20 +29,20 @@ const props = withDefaults(
 const variantClass = computed(() => {
   switch (props.variant) {
     case 'brand':
-      return 'bg-[#FEF8E1] text-[#1A1A1A] font-bold'
+      return 'bg-jumbo-yellow-soft text-jumbo-ink font-bold'
     case 'dark':
-      return 'bg-[#1A1A1A] text-[#FDC513] font-bold'
+      return 'bg-jumbo-ink text-jumbo-yellow font-bold'
     case 'open':
-      return 'bg-[#E8F5EC] text-[#146C2E] font-bold'
+      return 'bg-jumbo-open-bg text-jumbo-open font-bold'
     case 'closed':
-      return 'bg-[#FEF2F2] text-[#991B1B] font-bold'
+      return 'bg-jumbo-closed-bg text-jumbo-closed font-bold'
     case 'muted':
-      return 'bg-[#F3F4F6] text-[#525252] font-semibold'
+      return 'bg-[#F3F4F6] text-jumbo-muted font-semibold'
     case 'outline':
-      return 'border border-[#E5E5E5] bg-white text-[#1A1A1A] font-semibold'
+      return 'border border-jumbo-border bg-white text-jumbo-ink font-semibold'
     case 'neutral':
     default:
-      return 'bg-[#F5F5F5] text-[#1A1A1A] font-medium'
+      return 'bg-jumbo-surface text-jumbo-ink font-medium'
   }
 })
 

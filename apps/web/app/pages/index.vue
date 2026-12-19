@@ -2,9 +2,11 @@
 import type { BooleanFilterKey } from '~/composables/useStoreFilters'
 import type { LocationType } from '~/graphql/generated/graphql'
 import type { StoreCardItem } from '~/utils/liveStoreStatus'
+import type { ViewMode } from '~/utils/preferences'
 
 const { state, graphqlFilter, activeFilterCount, updateQuery, setPageSize, setView, resetFilters } =
   useStoreFilters()
+const { isDesktop, isViewportReady } = useIsDesktop()
 
 const searchDraft = ref(state.value.query)
 watch(
@@ -15,28 +17,51 @@ watch(
 )
 
 const selectedStoreId = ref<string | null>(null)
-const showMap = computed(() => state.value.view === 'split' || state.value.view === 'map')
+
+// On viewports < 1024px where the `Split` toggle is hidden, treat `split` as `list` (CR-002)
+const effectiveView = computed<ViewMode>(() =>
+  !isDesktop.value && state.value.view === 'split' ? 'list' : state.value.view,
+)
+const showMap = computed(() => effectiveView.value === 'split' || effectiveView.value === 'map')
+const shouldLoadMap = computed(() => isViewportReady.value && showMap.value)
 
 const {
   ready,
   storesQueryKey,
+  mapPinsQueryKey,
   storeConnection,
   facets,
   stores,
   storesPending,
   storesError,
   mapPins,
-  detailStore,
+  mapPinsError,
   effectiveOpenNowCount,
   totalCount,
   rangeFrom,
   rangeTo,
+  clockMs,
+  isMounted,
   isOffline,
+  findLoadedStore,
+  retry,
+  retryMapPins,
+} = useStoreLocatorData({ state, graphqlFilter, showMap: shouldLoadMap })
+
+const atOverrideRef = computed(() => state.value.at)
+const {
+  detailStore,
+  detailError,
   openStoreDetails,
   openStoreDetailsById,
+  retryStoreDetails,
   closeStoreDetails,
-  retry,
-} = useStoreLocatorData({ state, graphqlFilter, showMap })
+} = useStoreDetailModal({
+  atOverride: atOverrideRef,
+  clockMs,
+  isMounted,
+  findLoadedStore,
+})
 
 const { announcement: liveAnnouncement } = useResultsAnnouncement({
   totalCount,
@@ -89,13 +114,13 @@ function handlePageChange(nextPage: number) {
 function handleFocusOnMap(store: StoreCardItem) {
   selectedStoreId.value = store.storeId
   if (!showMap.value) {
-    setView('split')
+    setView(isDesktop.value ? 'split' : 'map')
   }
 }
 
 function handleMapPinFocus(storeId: string) {
   selectedStoreId.value = storeId
-  if (import.meta.client && state.value.view === 'split') {
+  if (import.meta.client && effectiveView.value === 'split') {
     nextTick(() => {
       const card = document.querySelector<HTMLElement>(
         `article[data-store-id="${CSS.escape(storeId)}"]`,
@@ -136,22 +161,26 @@ function handleMapPinFocus(storeId: string) {
       :range-from="rangeFrom"
       :range-to="rangeTo"
       :pending="storesPending"
+      :has-error="Boolean(storesError)"
       :open-now-count="effectiveOpenNowCount"
       :active-filter-count="activeFilterCount"
       :page-size="state.pageSize"
-      :view="state.view"
+      :view="effectiveView"
       @change-page-size="setPageSize"
       @change-view="setView"
     />
 
     <LocatorWorkspace
-      :view="state.view"
+      :view="effectiveView"
       :show-map="showMap"
+      :should-load-map="shouldLoadMap"
       :stores="stores"
       :pending="storesPending"
       :error="storesError ?? null"
       :pagination="storeConnection"
       :map-pins="mapPins"
+      :map-pins-error="mapPinsError ?? null"
+      :map-filter-key="mapPinsQueryKey"
       :total-count="totalCount"
       :selected-store-id="selectedStoreId"
       @open-details="openStoreDetails"
@@ -161,12 +190,15 @@ function handleMapPinFocus(storeId: string) {
       @clear-map-selection="selectedStoreId = null"
       @change-page="handlePageChange"
       @retry="retry"
+      @retry-map-pins="retryMapPins"
       @reset-filters="resetFilters"
     />
 
     <StoreDetailDialog
       :store="detailStore"
+      :error="detailError"
       @close="closeStoreDetails"
+      @retry="retryStoreDetails"
       @focus-on-map="handleFocusOnMap"
     />
   </main>
