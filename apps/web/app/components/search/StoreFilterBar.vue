@@ -11,7 +11,7 @@ import {
   Wine,
   X,
 } from 'lucide-vue-next'
-import type { StoreLocatorState } from '~/composables/useStoreFilters'
+import type { BooleanFilterKey, StoreLocatorState } from '~/composables/useStoreFilters'
 import type { LocationType, LocationTypeCount } from '~/graphql/generated/graphql'
 
 const props = defineProps<{
@@ -22,17 +22,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  toggle: [
-    key:
-      | 'openNow'
-      | 'freeParking'
-      | 'homeDelivery'
-      | 'collection'
-      | 'selfScan'
-      | 'wifi'
-      | 'flowers'
-      | 'liquorService',
-  ]
+  toggle: [key: BooleanFilterKey]
   changeLocationType: [value: LocationType | '']
   clearCity: []
   reset: []

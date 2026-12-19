@@ -11,9 +11,9 @@ import {
   Wifi,
   Wine,
 } from 'lucide-vue-next'
-import type { GetStoresQuery } from '~/graphql/generated/graphql'
+import type { StoreCardItem } from '~/utils/liveStoreStatus'
 
-export type StoreCardItem = GetStoresQuery['stores']['items'][number]
+export type { StoreCardItem }
 
 const props = defineProps<{
   store: StoreCardItem

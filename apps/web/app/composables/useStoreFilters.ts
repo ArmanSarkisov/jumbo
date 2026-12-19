@@ -11,6 +11,16 @@ import {
   type ViewMode,
 } from '~/utils/preferences'
 
+export type BooleanFilterKey =
+  | 'openNow'
+  | 'freeParking'
+  | 'homeDelivery'
+  | 'collection'
+  | 'selfScan'
+  | 'wifi'
+  | 'flowers'
+  | 'liquorService'
+
 export interface StoreLocatorState {
   query: string
   city: string

@@ -1,26 +1,8 @@
 <script setup lang="ts">
-import { calculateOpeningStatus, parseAtOverrideMs } from '@jumbo/opening-hours'
-import { Columns2, LayoutGrid, Map as MapIcon, WifiOff } from 'lucide-vue-next'
-import type { StoreMapPinItem } from '~/components/map/StoreMap.client.vue'
-import type { StoreCardItem } from '~/components/stores/StoreCard.vue'
-import {
-  GetStoreByIdDocument,
-  GetStoreMapPinsDocument,
-  GetStoresDocument,
-  type GetStoreMapPinsQuery,
-  type GetStoresQuery,
-  type LocationType,
-} from '~/graphql/generated/graphql'
-import {
-  createCoalescedRefreshRunner,
-  hasOpenMembershipChanged,
-  shouldAcceptSearchSnapshot,
-  type SnapshotGuardMetadata,
-} from '~/utils/openNowReconciler'
-import type { ViewMode } from '~/utils/preferences'
+import type { BooleanFilterKey } from '~/composables/useStoreFilters'
+import type { LocationType } from '~/graphql/generated/graphql'
+import type { StoreCardItem } from '~/utils/liveStoreStatus'
 
-const { t } = useI18n()
-const { execute } = useGraphqlClient()
 const { state, graphqlFilter, activeFilterCount, updateQuery, setPageSize, setView, resetFilters } =
   useStoreFilters()
 
@@ -33,370 +15,46 @@ watch(
 )
 
 const selectedStoreId = ref<string | null>(null)
-const detailStoreId = ref<string | null>(null)
-const pageSizeSelectId = useId()
-
-const storesQueryKey = computed(() =>
-  JSON.stringify({
-    filter: graphqlFilter.value,
-    page: state.value.page,
-    pageSize: state.value.pageSize,
-    at: state.value.at,
-  }),
-)
-
-const {
-  data: storesPayload,
-  pending: storesPending,
-  error: storesError,
-  refresh: rawRefreshStores,
-} = await useAsyncData(
-  () => `stores:${storesQueryKey.value}`,
-  () =>
-    execute(GetStoresDocument, {
-      filter: graphqlFilter.value,
-      page: state.value.page,
-      pageSize: state.value.pageSize,
-      at: state.value.at,
-    }),
-  {
-    watch: [storesQueryKey],
-  },
-)
-
 const showMap = computed(() => state.value.view === 'split' || state.value.view === 'map')
 
-const mapPinsQueryKey = computed(() =>
-  JSON.stringify({
-    filter: graphqlFilter.value,
-    at: state.value.at,
-  }),
-)
-
-const { data: mapPinsPayload, refresh: refreshMapPins } = useAsyncData(
-  () => `pins:${mapPinsQueryKey.value}`,
-  async (): Promise<GetStoreMapPinsQuery> => {
-    if (!showMap.value) {
-      return { storeMapPins: [] }
-    }
-    return execute(GetStoreMapPinsDocument, {
-      filter: graphqlFilter.value,
-      at: state.value.at,
-    })
-  },
-  {
-    server: false,
-    lazy: true,
-    watch: [mapPinsQueryKey, showMap],
-  },
-)
-
-// Reactive entity repository keyed by storeId, decoupled from ordered page result IDs
-const entityById = shallowRef<Map<string, StoreCardItem>>(new Map())
-const acceptedStoresPayload = shallowRef<GetStoresQuery | null>(storesPayload.value ?? null)
-const lastAcceptedSnapshot = ref<SnapshotGuardMetadata | null>(null)
-
-function seedEntities(items: readonly StoreCardItem[]) {
-  const nextMap = new Map(entityById.value)
-  for (const item of items) {
-    nextMap.set(item.storeId, item)
-  }
-  entityById.value = nextMap
-}
-
-function recordInitialSnapshot(payload: GetStoresQuery | null | undefined, requestKey: string) {
-  if (!payload) return
-  seedEntities(payload.stores.items)
-  acceptedStoresPayload.value = payload
-  const asOfMs = parseAtOverrideMs(payload.stores.asOf) ?? Date.now()
-  lastAcceptedSnapshot.value = {
-    requestKey,
-    asOfMs,
-    scheduleVersion: payload.stores.scheduleVersion,
-  }
-}
-
-recordInitialSnapshot(storesPayload.value, storesQueryKey.value)
-
-const atOverrideRef = computed(() => state.value.at)
-const initialAsOfRef = computed(() => acceptedStoresPayload.value?.stores.asOf ?? null)
-
 const {
-  clockMs,
-  isFrozen,
-  isMounted,
+  ready,
+  storesQueryKey,
+  storeConnection,
+  facets,
+  stores,
+  storesPending,
+  storesError,
+  mapPins,
+  detailStore,
+  effectiveOpenNowCount,
+  totalCount,
+  rangeFrom,
+  rangeTo,
   isOffline,
-  syncFromSnapshotAsOf,
-} = useLiveOpeningClock({
-  atOverride: atOverrideRef,
-  initialAsOfIso: initialAsOfRef,
-  onBoundaryTick: () => {
-    reconcileOpenNowMembership()
-  },
-  onVisibilityResume: () => {
-    scheduleIndex.checkExpiryOnResume()
-    reconcileOpenNowMembership()
-  },
-  onOnlineReconnect: () => {
-    scheduleIndex.checkExpiryOnResume()
-    reconcileOpenNowMembership({ forceRefreshIfFiltered: true })
-  },
+  openStoreDetails,
+  openStoreDetailsById,
+  closeStoreDetails,
+  retry,
+} = useStoreLocatorData({ state, graphqlFilter, showMap })
+
+const { announcement: liveAnnouncement } = useResultsAnnouncement({
+  totalCount,
+  rangeFrom,
+  rangeTo,
+  pending: storesPending,
 })
 
-const scheduleIndex = useOpeningScheduleIndex(clockMs)
+await ready
 
-// Coalesced refresh runner for server-side openNow reconciliation & fallback polling
-let activeRefreshToken = 0
-
-const coalescedRefresh = createCoalescedRefreshRunner(async () => {
-  if (isFrozen.value || isOffline.value) return
-  const expectedKey = storesQueryKey.value
-  const token = ++activeRefreshToken
-  try {
-    const fresh = await execute(GetStoresDocument, {
-      filter: graphqlFilter.value,
-      page: state.value.page,
-      pageSize: state.value.pageSize,
-      at: state.value.at,
-    })
-
-    if (token !== activeRefreshToken) return
-
-    const asOfMs = parseAtOverrideMs(fresh.stores.asOf) ?? clockMs.value
-    const accepted = shouldAcceptSearchSnapshot({
-      incoming: {
-        requestKey: expectedKey,
-        asOfMs,
-        scheduleVersion: fresh.stores.scheduleVersion,
-      },
-      expectedRequestKey: storesQueryKey.value,
-      lastAccepted: lastAcceptedSnapshot.value,
-      knownScheduleVersion: scheduleIndex.scheduleVersion.value,
-      isFrozen: isFrozen.value,
-    })
-
-    if (!accepted) return
-
-    recordInitialSnapshot(fresh, expectedKey)
-    scheduleIndex.ensureVersion(fresh.stores.scheduleVersion)
-    if (showMap.value) {
-      void refreshMapPins()
-    }
-
-    // If another boundary crossed while this refresh was in flight, schedule one follow-up
-    const postOpenIds = scheduleIndex.computeOpenIdsAt(asOfMs)
-    const currentOpenIds = scheduleIndex.openStoreIds.value
-    if (
-      state.value.openNow &&
-      hasOpenMembershipChanged(postOpenIds, currentOpenIds)
-    ) {
-      void coalescedRefresh.trigger()
-    }
-  } catch {
-    // Keep local statuses active; error surfaces only on user-initiated fetches
+watch(showMap, (mapVisible) => {
+  if (!mapVisible) {
+    selectedStoreId.value = null
   }
 })
 
-function reconcileOpenNowMembership(options: { forceRefreshIfFiltered?: boolean } = {}) {
-  if (!isMounted.value || isFrozen.value || isOffline.value) return
-
-  // Fallback when full schedule index failed to load: refresh visible facets/results on minute tick
-  if (scheduleIndex.hasError.value) {
-    void coalescedRefresh.trigger()
-    return
-  }
-
-  if (!state.value.openNow) {
-    // With openNow OFF, statuses and global openNowCount update 100% locally (zero GraphQL calls)
-    return
-  }
-
-  if (options.forceRefreshIfFiltered) {
-    void coalescedRefresh.trigger()
-    return
-  }
-
-  const snapshot = lastAcceptedSnapshot.value
-  if (!snapshot) return
-
-  const snapshotOpenIds = scheduleIndex.computeOpenIdsAt(snapshot.asOfMs)
-  const currentOpenIds = scheduleIndex.openStoreIds.value
-  if (hasOpenMembershipChanged(snapshotOpenIds, currentOpenIds)) {
-    void coalescedRefresh.trigger()
-  }
-}
-
-// Accept incoming useAsyncData responses with stale-response guards
-watch(storesPayload, (incoming) => {
-  if (!incoming) return
-  const expectedKey = storesQueryKey.value
-  const asOfMs = parseAtOverrideMs(incoming.stores.asOf) ?? clockMs.value
-
-  const accepted = shouldAcceptSearchSnapshot({
-    incoming: {
-      requestKey: expectedKey,
-      asOfMs,
-      scheduleVersion: incoming.stores.scheduleVersion,
-    },
-    expectedRequestKey: expectedKey,
-    lastAccepted: lastAcceptedSnapshot.value,
-    knownScheduleVersion: scheduleIndex.scheduleVersion.value,
-    isFrozen: isFrozen.value,
-  })
-
-  if (!accepted) return
-
-  recordInitialSnapshot(incoming, expectedKey)
-  syncFromSnapshotAsOf(incoming.stores.asOf)
-  scheduleIndex.ensureVersion(incoming.stores.scheduleVersion)
-})
-
-// Reconcile once the schedule index finishes loading or its scheduleVersion changes
-watch(
-  () => scheduleIndex.scheduleVersion.value,
-  (nextVersion) => {
-    if (nextVersion) {
-      reconcileOpenNowMembership()
-    }
-  },
-)
-
-onMounted(() => {
-  const initialVersion = acceptedStoresPayload.value?.stores.scheduleVersion ?? null
-  void scheduleIndex.loadIndex({ expectedVersion: initialVersion }).then(() => {
-    reconcileOpenNowMembership()
-  })
-})
-
-function applyLiveOpeningStatus(store: StoreCardItem): StoreCardItem {
-  // Before hydration completes, keep server-computed status unchanged for 1:1 SSR parity
-  if (!isMounted.value) return store
-  const computedStatus = calculateOpeningStatus(store.openingHours, clockMs.value)
-  return {
-    ...store,
-    openingStatus: {
-      isOpen: computedStatus.isOpen,
-      hasOpeningHours: computedStatus.hasOpeningHours,
-      todayDay: computedStatus.todayDay,
-      closesAt: computedStatus.closesAt,
-      closesAtInstant: computedStatus.closesAtInstant,
-      nextOpening: computedStatus.nextOpening
-        ? {
-            relation: computedStatus.nextOpening.relation,
-            dayOfWeek: computedStatus.nextOpening.dayOfWeek,
-            opensAt: computedStatus.nextOpening.opensAt,
-            daysAhead: computedStatus.nextOpening.daysAhead,
-            instant: computedStatus.nextOpening.instant,
-          }
-        : null,
-    },
-  }
-}
-
-const storeConnection = computed(() => acceptedStoresPayload.value?.stores ?? null)
-const facets = computed(() => acceptedStoresPayload.value?.storeFilterFacets ?? null)
-
-const effectiveOpenNowCount = computed<number | undefined>(() => {
-  if (isMounted.value && scheduleIndex.liveOpenNowCount.value !== null) {
-    return scheduleIndex.liveOpenNowCount.value
-  }
-  return facets.value?.openNowCount
-})
-
-const stores = computed<StoreCardItem[]>(() => {
-  const rawItems = storeConnection.value?.items ?? []
-  const liveItems = rawItems.map((item) => {
-    const entity = entityById.value.get(item.storeId) ?? item
-    return applyLiveOpeningStatus(entity)
-  })
-
-  // When openNow filter is active, hide newly closed rows immediately without waiting for GraphQL
-  if (isMounted.value && state.value.openNow) {
-    return liveItems.filter((store) => store.openingStatus.isOpen)
-  }
-
-  return liveItems
-})
-
-// Detail dialog resolves strictly by ID from entity repository so it stays open & updates live
-// even if the store closes and disappears from an active `openNow` filtered list.
-const detailStore = computed<StoreCardItem | null>(() => {
-  if (!detailStoreId.value) return null
-  const entity = entityById.value.get(detailStoreId.value)
-  return entity ? applyLiveOpeningStatus(entity) : null
-})
-
-const mapPins = computed<StoreMapPinItem[]>(() => {
-  const rawPins = mapPinsPayload.value?.storeMapPins ?? []
-  if (!isMounted.value) return rawPins
-
-  const updated: StoreMapPinItem[] = []
-  for (const pin of rawPins) {
-    const hours =
-      scheduleIndex.getHoursByStoreId(pin.storeId) ??
-      entityById.value.get(pin.storeId)?.openingHours ??
-      null
-
-    if (!hours) {
-      if (!state.value.openNow || pin.isOpen) {
-        updated.push(pin)
-      }
-      continue
-    }
-
-    const liveStatus = calculateOpeningStatus(hours, clockMs.value)
-    if (state.value.openNow && !liveStatus.isOpen) {
-      continue
-    }
-
-    updated.push({
-      ...pin,
-      isOpen: liveStatus.isOpen,
-      hasOpeningHours: liveStatus.hasOpeningHours,
-      closesAt: liveStatus.closesAt,
-      closesAtInstant: liveStatus.closesAtInstant,
-      nextOpening: liveStatus.nextOpening
-        ? {
-            relation: liveStatus.nextOpening.relation,
-            dayOfWeek: liveStatus.nextOpening.dayOfWeek,
-            opensAt: liveStatus.nextOpening.opensAt,
-            daysAhead: liveStatus.nextOpening.daysAhead,
-            instant: liveStatus.nextOpening.instant,
-          }
-        : null,
-    })
-  }
-  return updated
-})
-
-const totalCount = computed(() => storeConnection.value?.totalCount ?? 0)
-const rangeFrom = computed(() =>
-  totalCount.value === 0 ? 0 : (state.value.page - 1) * state.value.pageSize + 1,
-)
-const rangeTo = computed(() =>
-  Math.min(totalCount.value, rangeFrom.value + stores.value.length - 1),
-)
-
-// Live region announcement (debounced to avoid speech spam while filters change rapidly)
-const liveAnnouncement = ref('')
-let announcementTimer: ReturnType<typeof setTimeout> | null = null
-
-watch(
-  [totalCount, rangeFrom, rangeTo, storesPending],
-  ([total, from, to, isPending]) => {
-    if (isPending) return
-    if (announcementTimer) clearTimeout(announcementTimer)
-    announcementTimer = setTimeout(() => {
-      liveAnnouncement.value =
-        total === 0
-          ? t('a11y.noResultsAnnouncement')
-          : t('a11y.resultsSummary', { from, to, total })
-    }, 220)
-  },
-)
-
-onBeforeUnmount(() => {
-  if (announcementTimer) clearTimeout(announcementTimer)
+watch(storesQueryKey, () => {
+  selectedStoreId.value = null
 })
 
 function handleSearchSubmit(query: string) {
@@ -413,21 +71,7 @@ async function handleSelectSuggestedStore(storeId: string, label: string) {
   await openStoreDetailsById(storeId)
 }
 
-function handleClearSearch() {
-  updateQuery({ query: '' }, true)
-}
-
-function handleToggleFilter(
-  key:
-    | 'openNow'
-    | 'freeParking'
-    | 'homeDelivery'
-    | 'collection'
-    | 'selfScan'
-    | 'wifi'
-    | 'flowers'
-    | 'liquorService',
-) {
+function handleToggleFilter(key: BooleanFilterKey) {
   updateQuery({ [key]: !state.value[key] }, true)
 }
 
@@ -439,51 +83,6 @@ function handlePageChange(nextPage: number) {
   updateQuery({ page: nextPage }, false)
   if (import.meta.client) {
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-}
-
-function handlePageSizeChange(rawValue: string) {
-  const nextSize = Number.parseInt(rawValue, 10)
-  setPageSize(nextSize)
-}
-
-function handleViewChange(view: ViewMode) {
-  setView(view)
-}
-
-watch(showMap, (mapVisible) => {
-  if (!mapVisible) {
-    selectedStoreId.value = null
-  }
-})
-
-watch(storesQueryKey, () => {
-  selectedStoreId.value = null
-  coalescedRefresh.reset()
-})
-
-function openStoreDetails(store: StoreCardItem) {
-  seedEntities([store])
-  detailStoreId.value = store.storeId
-}
-
-async function openStoreDetailsById(storeId: string) {
-  if (entityById.value.has(storeId)) {
-    detailStoreId.value = storeId
-    return
-  }
-
-  try {
-    const result = await execute(GetStoreByIdDocument, {
-      storeId,
-      at: state.value.at,
-    })
-    if (result.store) {
-      seedEntities([result.store])
-      detailStoreId.value = result.store.storeId
-    }
-  } catch {
-    // Fallback silently if store lookup fails
   }
 }
 
@@ -505,226 +104,69 @@ function handleMapPinFocus(storeId: string) {
     })
   }
 }
-
-function handleRetry() {
-  rawRefreshStores()
-  if (showMap.value) {
-    refreshMapPins()
-  }
-}
-
-const gridColumnsClass = computed(() =>
-  state.value.view === 'split'
-    ? 'grid-cols-1 md:grid-cols-2'
-    : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3',
-)
 </script>
 
 <template>
   <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-    <!-- Offline Notice -->
-    <div
-      v-if="isOffline"
-      role="status"
-      class="mb-4 flex items-center gap-2.5 rounded-xl border border-[#F59E0B]/40 bg-[#FEF8E1] px-4 py-3 text-xs font-semibold text-[#1A1A1A]"
-    >
-      <WifiOff class="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>{{ t('states.offlineNotice') }}</span>
-    </div>
+    <OfflineBanner :visible="isOffline" />
 
-    <!-- Hero Search & Filter Card -->
-    <section
-      aria-labelledby="main-heading"
-      class="rounded-3xl border border-black/10 bg-gradient-to-br from-[#FDC513] via-[#FDC513] to-[#F7B900] p-5 shadow-sm sm:p-7"
-    >
-      <div class="max-w-3xl">
-        <h1
-          id="main-heading"
-          tabindex="-1"
-          class="text-2xl font-black tracking-tight text-[#1A1A1A] outline-none sm:text-3xl lg:text-4xl"
-        >
-          {{ t('hero.title') }}
-        </h1>
-        <p class="mt-2 text-sm font-medium text-[#1A1A1A]/85 sm:text-base">
-          {{ t('hero.subtitle', { count: facets?.totalStores ?? 806 }) }}
-        </p>
-      </div>
+    <LocatorHero
+      v-model:search-draft="searchDraft"
+      :state="state"
+      :active-filter-count="activeFilterCount"
+      :total-stores="facets?.totalStores"
+      :open-now-count="effectiveOpenNowCount"
+      :location-types="facets?.locationTypes"
+      @submit-search="handleSearchSubmit"
+      @select-city="handleSelectCity"
+      @select-store="handleSelectSuggestedStore"
+      @clear-search="updateQuery({ query: '' }, true)"
+      @toggle-filter="handleToggleFilter"
+      @change-location-type="handleLocationTypeChange"
+      @clear-city="updateQuery({ city: '' }, true)"
+      @reset-filters="resetFilters"
+    />
 
-      <div class="mt-5 rounded-2xl bg-white/95 p-4 shadow-md backdrop-blur-xs sm:p-5">
-        <StoreSearchAutocomplete
-          v-model="searchDraft"
-          @submit="handleSearchSubmit"
-          @select-city="handleSelectCity"
-          @select-store="handleSelectSuggestedStore"
-          @clear="handleClearSearch"
-        />
-
-        <div class="mt-4 border-t border-[#EFEFEF] pt-4">
-          <StoreFilterBar
-            :state="state"
-            :active-filter-count="activeFilterCount"
-            :open-now-count="effectiveOpenNowCount"
-            :location-types="facets?.locationTypes"
-            @toggle="handleToggleFilter"
-            @change-location-type="handleLocationTypeChange"
-            @clear-city="updateQuery({ city: '' }, true)"
-            @reset="resetFilters"
-          />
-        </div>
-      </div>
-    </section>
-
-    <!-- Live Region for Screen Readers -->
     <p aria-live="polite" aria-atomic="true" class="visually-hidden">
       {{ liveAnnouncement }}
     </p>
 
-    <!-- Results Toolbar -->
-    <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-baseline gap-2">
-        <p class="text-sm font-bold text-[#1A1A1A]">
-          <template v-if="totalCount === 1">
-            {{ t('view.showingSingle') }}
-          </template>
-          <template v-else-if="totalCount > 1">
-            {{ t('view.showingRange', { from: rangeFrom, to: rangeTo, total: totalCount }) }}
-          </template>
-          <template v-else-if="!storesPending">
-            {{ t('states.emptyTitle') }}
-          </template>
-        </p>
-        <Badge
-          v-if="effectiveOpenNowCount != null && activeFilterCount === 0"
-          variant="open"
-          class="py-0.5"
-        >
-          {{ t('view.openNowSummary', { count: effectiveOpenNowCount }) }}
-        </Badge>
-      </div>
+    <ResultsToolbar
+      :total-count="totalCount"
+      :range-from="rangeFrom"
+      :range-to="rangeTo"
+      :pending="storesPending"
+      :open-now-count="effectiveOpenNowCount"
+      :active-filter-count="activeFilterCount"
+      :page-size="state.pageSize"
+      :view="state.view"
+      @change-page-size="setPageSize"
+      @change-view="setView"
+    />
 
-      <div class="flex flex-wrap items-center gap-3">
-        <!-- Page Size Selector -->
-        <div v-if="state.view !== 'map'" class="flex items-center gap-2">
-          <label :for="pageSizeSelectId" class="text-xs font-semibold text-[#525252]">
-            {{ t('view.perPage') }}
-          </label>
-          <Select
-            :id="pageSizeSelectId"
-            :model-value="state.pageSize"
-            bold
-            @update:model-value="handlePageSizeChange"
-          >
-            <option :value="12">12</option>
-            <option :value="24">24</option>
-            <option :value="48">48</option>
-          </Select>
-        </div>
+    <LocatorWorkspace
+      :view="state.view"
+      :show-map="showMap"
+      :stores="stores"
+      :pending="storesPending"
+      :error="storesError ?? null"
+      :pagination="storeConnection"
+      :map-pins="mapPins"
+      :total-count="totalCount"
+      :selected-store-id="selectedStoreId"
+      @open-details="openStoreDetails"
+      @open-details-by-id="openStoreDetailsById"
+      @focus-on-map="handleFocusOnMap"
+      @focus-map-pin="handleMapPinFocus"
+      @clear-map-selection="selectedStoreId = null"
+      @change-page="handlePageChange"
+      @retry="retry"
+      @reset-filters="resetFilters"
+    />
 
-        <!-- View Mode Switcher -->
-        <div
-          role="group"
-          :aria-label="t('a11y.viewModeSwitcher')"
-          class="inline-flex items-center rounded-xl border border-[#D4D4D4] bg-white p-1"
-        >
-          <Button
-            variant="ghost"
-            size="xs"
-            :active="state.view === 'list'"
-            :aria-pressed="state.view === 'list'"
-            @click="handleViewChange('list')"
-          >
-            <LayoutGrid class="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{{ t('view.list') }}</span>
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="xs"
-            :active="state.view === 'split'"
-            :aria-pressed="state.view === 'split'"
-            class="hidden lg:inline-flex"
-            @click="handleViewChange('split')"
-          >
-            <Columns2 class="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{{ t('view.split') }}</span>
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="xs"
-            :active="state.view === 'map'"
-            :aria-pressed="state.view === 'map'"
-            @click="handleViewChange('map')"
-          >
-            <MapIcon class="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{{ t('view.map') }}</span>
-          </Button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Main Content: List, Split, or Map -->
-    <div
-      class="mt-5 grid gap-6"
-      :class="state.view === 'split' ? 'lg:grid-cols-12 lg:items-start' : 'grid-cols-1'"
-    >
-      <!-- Store List + Pagination -->
-      <div
-        v-if="state.view !== 'map'"
-        :class="state.view === 'split' ? 'lg:col-span-7' : 'col-span-1'"
-      >
-        <StoreGrid
-          :stores="stores"
-          :pending="storesPending"
-          :error="storesError ?? null"
-          :selected-store-id="showMap ? selectedStoreId : null"
-          :columns-class="gridColumnsClass"
-          @open-details="openStoreDetails"
-          @focus-on-map="handleFocusOnMap"
-          @retry="handleRetry"
-          @reset-filters="resetFilters"
-        />
-
-        <StorePagination
-          v-if="storeConnection && !storesError"
-          :page="storeConnection.page"
-          :total-pages="storeConnection.totalPages"
-          :has-previous-page="storeConnection.hasPreviousPage"
-          :has-next-page="storeConnection.hasNextPage"
-          @change-page="handlePageChange"
-        />
-      </div>
-
-      <!-- Interactive Map Panel -->
-      <div
-        v-if="showMap"
-        :class="state.view === 'split' ? 'lg:sticky lg:top-20 lg:col-span-5' : 'col-span-1'"
-      >
-        <ClientOnly>
-          <StoreMap
-            :pins="mapPins"
-            :total-matching-count="totalCount"
-            :selected-store-id="selectedStoreId"
-            :height-class="state.view === 'map' ? 'h-[620px]' : 'h-[480px] lg:h-[620px]'"
-            @select-store="openStoreDetailsById"
-            @focus-store="handleMapPinFocus"
-            @clear-selection="selectedStoreId = null"
-          />
-          <template #fallback>
-            <div
-              class="flex h-[480px] items-center justify-center rounded-2xl border border-[#E5E5E5] bg-white text-sm font-semibold text-[#525252]"
-            >
-              {{ t('map.loadingMap') }}
-            </div>
-          </template>
-        </ClientOnly>
-      </div>
-    </div>
-
-    <!-- Accessible Native Store Detail Modal -->
     <StoreDetailDialog
       :store="detailStore"
-      @close="detailStoreId = null"
+      @close="closeStoreDetails"
       @focus-on-map="handleFocusOnMap"
     />
   </main>
