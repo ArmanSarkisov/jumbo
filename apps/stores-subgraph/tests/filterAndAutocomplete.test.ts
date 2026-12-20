@@ -1,6 +1,12 @@
+import { computeOpenStoreIds } from '@jumbo/opening-hours'
 import { describe, expect, it } from 'vitest'
 import { getAutocompleteSuggestions } from '../src/domain/autocomplete.js'
-import { filterStores, paginateStores } from '../src/domain/filter.js'
+import {
+  filterStores,
+  paginateStores,
+  prepareSearchQuery,
+  scoreStoreSearchMatch,
+} from '../src/domain/filter.js'
 import { loadDefaultStoreRepository } from '../src/domain/repository.js'
 
 const repo = loadDefaultStoreRepository()
@@ -33,6 +39,9 @@ describe('store filtering, pagination & autocomplete', () => {
 
     expect(openAtMidday.length).toBeGreaterThan(700)
     expect(openAtNight.length).toBe(0)
+    expect(new Set(openAtMidday.map((s) => s.storeId))).toEqual(
+      computeOpenStoreIds(allStores, midday.getTime()),
+    )
 
     const combined = filterStores(
       allStores,
@@ -52,6 +61,37 @@ describe('store filtering, pagination & autocomplete', () => {
           s.facilities.parking === 'FREE' &&
           s.commerce.homeDelivery.available &&
           s.facilities.locationType === 'SUPERMARKET',
+      ),
+    ).toBe(true)
+
+    // Cover all remaining boolean filters and multi-value locationTypes OR semantics
+    const multiFacilities = filterStores(allStores, {
+      collection: true,
+      selfScan: true,
+      wifi: true,
+      flowers: true,
+      liquorService: true,
+    })
+    expect(
+      multiFacilities.every(
+        (s) =>
+          s.commerce.collection.available &&
+          s.facilities.selfScan &&
+          s.facilities.wifi &&
+          s.facilities.flowers &&
+          s.facilities.liquorService,
+      ),
+    ).toBe(true)
+
+    const multiTypes = filterStores(allStores, {
+      locationTypes: ['SUPERMARKET', 'PICK_UP_POINT'],
+    })
+    expect(multiTypes.length).toBeGreaterThan(0)
+    expect(
+      multiTypes.every(
+        (s) =>
+          s.facilities.locationType === 'SUPERMARKET' ||
+          s.facilities.locationType === 'PICK_UP_POINT',
       ),
     ).toBe(true)
   })
@@ -94,5 +134,18 @@ describe('store filtering, pagination & autocomplete', () => {
     const streetSuggestions = getAutocompleteSuggestions(allStores, 'nederlandplein', 5)
     expect(streetSuggestions.some((s) => s.kind === 'STORE' && s.storeId === '3126')).toBe(true)
     expect(getAutocompleteSuggestions(allStores, '   ', 8)).toEqual([])
+
+    // limit=1 when city matches returns only the top city suggestion
+    const singleSuggestion = getAutocompleteSuggestions(allStores, 'eindhoven', 1)
+    expect(singleSuggestion).toHaveLength(1)
+    expect(singleSuggestion[0]?.kind).toBe('CITY')
+    expect(singleSuggestion[0]?.id).toBe('city:eindhoven')
+
+    // prepareSearchQuery matches string overload identically
+    const sampleStore = repo.getById('3126')!
+    const prepared = prepareSearchQuery('  Eindhoven 5628 AJ ')
+    expect(scoreStoreSearchMatch(sampleStore, prepared)).toBe(
+      scoreStoreSearchMatch(sampleStore, '  Eindhoven 5628 AJ '),
+    )
   })
 })

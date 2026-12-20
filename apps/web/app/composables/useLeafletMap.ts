@@ -2,8 +2,8 @@ import type L from 'leaflet'
 import type { Ref } from 'vue'
 import type { StoreMapPinItem } from '~/utils/liveStoreStatus'
 import {
-  buildStorePopupHtml,
   createStorePinIcon,
+  createStorePopupElement,
   hasPinStatusChanged,
 } from '~/utils/mapTemplates'
 import type { TranslatorFn } from '~/utils/openingStatus'
@@ -12,6 +12,38 @@ const NL_CENTER: [number, number] = [52.1326, 5.2913]
 const NL_DEFAULT_ZOOM = 7
 const NL_MIN_ZOOM = 6
 const NL_MAX_ZOOM = 19
+
+type LeafletWithCluster = typeof L & {
+  markerClusterGroup?: (options?: L.MarkerClusterGroupOptions) => L.MarkerClusterGroup
+}
+
+function getWindowWithLeaflet(): { L?: LeafletWithCluster } {
+  return window as unknown as { L?: LeafletWithCluster }
+}
+
+function resolveLeaflet(leaflet: typeof L): typeof L | undefined {
+  return typeof leaflet?.map === 'function' ? leaflet : getWindowWithLeaflet().L
+}
+
+async function createMarkersLayer(leafletLib: typeof L): Promise<L.LayerGroup> {
+  const globalWithL = getWindowWithLeaflet()
+  globalWithL.L = Object.assign({}, leafletLib)
+
+  try {
+    await import('leaflet.markercluster')
+  } catch {
+    // Graceful fallback if cluster plugin does not attach in ESM environment
+  }
+
+  const clusterFactory = globalWithL.L?.markerClusterGroup
+  return clusterFactory
+    ? clusterFactory({
+        showCoverageOnHover: false,
+        maxClusterRadius: 48,
+        spiderfyOnMaxZoom: true,
+      })
+    : leafletLib.layerGroup()
+}
 
 export interface UseLeafletMapOptions {
   leaflet: typeof L
@@ -42,6 +74,7 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
   const canZoomIn = ref(true)
   const canZoomOut = ref(true)
 
+  let isUnmounted = false
   let leafletRef: typeof L | null = null
   let mapInstance: L.Map | null = null
   let markersLayer: L.LayerGroup | null = null
@@ -50,11 +83,11 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
   let internalSelectionId: string | null = null
   let pendingFitBounds = false
 
-  function bindPopupAction(marker: L.Marker, storeId: string) {
-    const popupEl = marker.getPopup()?.getElement()
-    const btn = popupEl?.querySelector<HTMLButtonElement>('[data-open-store-id]')
-    if (btn) {
-      btn.onclick = () => onSelectStore(storeId)
+  function updateMarkerIcon(storeId: string | null | undefined, isSelected: boolean) {
+    if (!leafletRef || !storeId) return
+    const entry = markerById.get(storeId)
+    if (entry) {
+      entry.marker.setIcon(createStorePinIcon(leafletRef, entry.pin.isOpen, isSelected))
     }
   }
 
@@ -83,16 +116,17 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
       title: pin.name,
     })
 
-    marker.bindPopup(buildStorePopupHtml(pin, translate))
-    marker.on('popupopen', (event) => {
+    marker.bindPopup(() =>
+      createStorePopupElement(
+        markerById.get(pin.storeId)?.pin ?? pin,
+        translate,
+        onSelectStore,
+      ),
+    )
+    marker.on('popupopen', () => {
       if (!isSyncingMarkers && selectedStoreId.value !== pin.storeId) {
         internalSelectionId = pin.storeId
         onFocusStore(pin.storeId)
-      }
-      const popupEl = event.popup.getElement()
-      const btn = popupEl?.querySelector<HTMLButtonElement>('[data-open-store-id]')
-      if (btn) {
-        btn.onclick = () => onSelectStore(pin.storeId)
       }
     })
     marker.on('popupclose', () => {
@@ -111,58 +145,52 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
   function syncMarkersIncrementally(nextPins: readonly StoreMapPinItem[], fitView: boolean) {
     if (!leafletRef || !mapInstance || !markersLayer) return
 
-    isSyncingMarkers = true
-
-    const nextIds = new Set<string>()
-    for (const pin of nextPins) {
-      nextIds.add(pin.storeId)
-    }
-
-    // Remove markers that are no longer present
-    for (const [storeId, entry] of markerById) {
-      if (!nextIds.has(storeId)) {
-        markersLayer.removeLayer(entry.marker)
-        markerById.delete(storeId)
-      }
-    }
-
     const coords: Array<[number, number]> = []
+    isSyncingMarkers = true
+    try {
+      const nextIds = new Set(nextPins.map((pin) => pin.storeId))
 
-    // Add newly appeared markers or update existing markers in place
-    for (const pin of nextPins) {
-      coords.push([pin.latitude, pin.longitude])
-      const existing = markerById.get(pin.storeId)
-
-      if (!existing) {
-        const marker = createManagedMarker(pin)
-        if (marker) {
-          markersLayer.addLayer(marker)
-          markerById.set(pin.storeId, { marker, pin })
-        }
-        continue
-      }
-
-      const coordsChanged =
-        existing.pin.latitude !== pin.latitude || existing.pin.longitude !== pin.longitude
-      const statusChanged = hasPinStatusChanged(existing.pin, pin)
-      existing.pin = pin
-
-      if (coordsChanged) {
-        existing.marker.setLatLng([pin.latitude, pin.longitude])
-      }
-
-      if (statusChanged) {
-        existing.marker.setIcon(
-          createStorePinIcon(leafletRef, pin.isOpen, pin.storeId === selectedStoreId.value),
-        )
-        existing.marker.setPopupContent(buildStorePopupHtml(pin, translate))
-        if (existing.marker.isPopupOpen()) {
-          bindPopupAction(existing.marker, pin.storeId)
+      for (const [storeId, entry] of markerById) {
+        if (!nextIds.has(storeId)) {
+          markersLayer.removeLayer(entry.marker)
+          markerById.delete(storeId)
         }
       }
+
+      for (const pin of nextPins) {
+        coords.push([pin.latitude, pin.longitude])
+        const existing = markerById.get(pin.storeId)
+
+        if (!existing) {
+          const marker = createManagedMarker(pin)
+          if (marker) {
+            markersLayer.addLayer(marker)
+            markerById.set(pin.storeId, { marker, pin })
+          }
+          continue
+        }
+
+        const coordsChanged =
+          existing.pin.latitude !== pin.latitude || existing.pin.longitude !== pin.longitude
+        const statusChanged = hasPinStatusChanged(existing.pin, pin)
+        existing.pin = pin
+
+        if (coordsChanged) {
+          existing.marker.setLatLng([pin.latitude, pin.longitude])
+        }
+
+        if (statusChanged) {
+          existing.marker.setIcon(
+            createStorePinIcon(leafletRef, pin.isOpen, pin.storeId === selectedStoreId.value),
+          )
+          if (existing.marker.isPopupOpen()) {
+            existing.marker.getPopup()?.update()
+          }
+        }
+      }
+    } finally {
+      isSyncingMarkers = false
     }
-
-    isSyncingMarkers = false
 
     if (fitView) {
       fitBoundsToPins(coords)
@@ -218,20 +246,20 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
 
   onMounted(async () => {
     await nextTick()
-    const container = containerRef.value
-    if (!container) return
+    if (isUnmounted) return
 
     try {
-      const leafletLib = (
-        typeof leaflet?.map === 'function'
-          ? leaflet
-          : (window as unknown as { L?: typeof L }).L
-      ) as typeof L | undefined
-
+      const leafletLib = resolveLeaflet(leaflet)
       if (!leafletLib) {
         throw new Error('Leaflet library failed to initialize')
       }
+
+      const layer = await createMarkersLayer(leafletLib)
+      const container = containerRef.value
+      if (isUnmounted || !container) return
+
       leafletRef = leafletLib
+      markersLayer = layer
 
       const nativeFocus = container.focus.bind(container)
       container.focus = (focusOptions?: FocusOptions) => {
@@ -257,28 +285,6 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
         })
         .addTo(mapInstance)
 
-      const globalWithL = window as unknown as {
-        L?: typeof L & {
-          markerClusterGroup?: (options?: L.MarkerClusterGroupOptions) => L.MarkerClusterGroup
-        }
-      }
-      globalWithL.L = Object.assign({}, leafletLib)
-
-      try {
-        await import('leaflet.markercluster')
-      } catch {
-        // Graceful fallback if cluster plugin does not attach in ESM environment
-      }
-
-      const clusterFactory = globalWithL.L?.markerClusterGroup
-      markersLayer = clusterFactory
-        ? clusterFactory({
-            showCoverageOnHover: false,
-            maxClusterRadius: 48,
-            spiderfyOnMaxZoom: true,
-          })
-        : leafletLib.layerGroup()
-
       mapInstance.addLayer(markersLayer)
 
       syncMarkersIncrementally(pins.value, pins.value.length > 0)
@@ -299,34 +305,23 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
   })
 
   watch(pins, (nextPins) => {
+    if (!mapInstance) return
     const shouldFit = pendingFitBounds
-    if (nextPins.length > 0 || shouldFit) {
-      pendingFitBounds = false
-    }
+    pendingFitBounds = false
     syncMarkersIncrementally(nextPins, shouldFit)
   })
 
   watch(selectedStoreId, (nextId, prevId) => {
-    if (!leafletRef) return
-    if (prevId) {
-      const prevEntry = markerById.get(prevId)
-      if (prevEntry) {
-        prevEntry.marker.setIcon(createStorePinIcon(leafletRef, prevEntry.pin.isOpen, false))
-      }
-    }
-    if (nextId) {
-      const nextEntry = markerById.get(nextId)
-      if (nextEntry) {
-        nextEntry.marker.setIcon(createStorePinIcon(leafletRef, nextEntry.pin.isOpen, true))
-      }
-      if (nextId !== internalSelectionId) {
-        focusSelectedPin(nextId)
-      }
+    updateMarkerIcon(prevId, false)
+    updateMarkerIcon(nextId, true)
+    if (nextId && nextId !== internalSelectionId) {
+      focusSelectedPin(nextId)
     }
     internalSelectionId = null
   })
 
   onBeforeUnmount(() => {
+    isUnmounted = true
     if (mapInstance) {
       mapInstance.remove()
       mapInstance = null
@@ -336,9 +331,9 @@ export function useLeafletMap(options: UseLeafletMapOptions) {
   })
 
   return {
-    isReady,
-    canZoomIn,
-    canZoomOut,
+    isReady: readonly(isReady),
+    canZoomIn: readonly(canZoomIn),
+    canZoomOut: readonly(canZoomOut),
     zoomIn,
     zoomOut,
     resetView,

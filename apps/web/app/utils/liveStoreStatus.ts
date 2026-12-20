@@ -1,6 +1,7 @@
 import {
   DEFAULT_STORE_TIMEZONE,
   calculateOpeningStatus,
+  type OpeningStatus,
   type WeeklyOpeningHoursInput,
 } from '@jumbo/opening-hours'
 import type { GetStoreMapPinsQuery, GetStoresQuery } from '~/graphql/generated/graphql'
@@ -14,6 +15,37 @@ const amsterdamDateFormatter = new Intl.DateTimeFormat('en-CA', {
   month: '2-digit',
   day: '2-digit',
 })
+
+function toGraphqlNextOpening(
+  nextOpening: OpeningStatus['nextOpening'],
+): StoreMapPinItem['nextOpening'] {
+  if (!nextOpening) return null
+  return {
+    relation: nextOpening.relation,
+    dayOfWeek: nextOpening.dayOfWeek,
+    opensAt: nextOpening.opensAt,
+    daysAhead: nextOpening.daysAhead,
+    instant: nextOpening.instant,
+  }
+}
+
+function isPinStatusUnchanged(
+  pin: StoreMapPinItem,
+  liveStatus: OpeningStatus,
+  nextOpening: StoreMapPinItem['nextOpening'],
+): boolean {
+  return (
+    pin.isOpen === liveStatus.isOpen &&
+    pin.hasOpeningHours === liveStatus.hasOpeningHours &&
+    pin.closesAt === liveStatus.closesAt &&
+    pin.closesAtInstant === liveStatus.closesAtInstant &&
+    pin.nextOpening?.relation === nextOpening?.relation &&
+    pin.nextOpening?.opensAt === nextOpening?.opensAt &&
+    pin.nextOpening?.dayOfWeek === nextOpening?.dayOfWeek &&
+    pin.nextOpening?.daysAhead === nextOpening?.daysAhead &&
+    pin.nextOpening?.instant === nextOpening?.instant
+  )
+}
 
 export function getAmsterdamDateKey(timestampMs: number): string {
   return amsterdamDateFormatter.format(timestampMs)
@@ -32,15 +64,7 @@ export function applyLiveStatusToStore(
       todayDay: computedStatus.todayDay,
       closesAt: computedStatus.closesAt,
       closesAtInstant: computedStatus.closesAtInstant,
-      nextOpening: computedStatus.nextOpening
-        ? {
-            relation: computedStatus.nextOpening.relation,
-            dayOfWeek: computedStatus.nextOpening.dayOfWeek,
-            opensAt: computedStatus.nextOpening.opensAt,
-            daysAhead: computedStatus.nextOpening.daysAhead,
-            instant: computedStatus.nextOpening.instant,
-          }
-        : null,
+      nextOpening: toGraphqlNextOpening(computedStatus.nextOpening),
     },
   }
 }
@@ -57,13 +81,9 @@ export function needsPinRecalculation(
   if (!pin.hasOpeningHours) return false
   if (!isSameAmsterdamDay) return true
 
-  if (pin.isOpen) {
-    const closesMs = pin.closesAtInstant ? Date.parse(pin.closesAtInstant) : Number.NaN
-    return !Number.isFinite(closesMs) || nowMs >= closesMs
-  }
-
-  const opensMs = pin.nextOpening?.instant ? Date.parse(pin.nextOpening.instant) : Number.NaN
-  return !Number.isFinite(opensMs) || nowMs >= opensMs
+  const transitionIso = pin.isOpen ? pin.closesAtInstant : pin.nextOpening?.instant
+  const transitionMs = transitionIso ? Date.parse(transitionIso) : Number.NaN
+  return !Number.isFinite(transitionMs) || nowMs >= transitionMs
 }
 
 export interface ApplyLiveMapPinsResult {
@@ -89,16 +109,10 @@ export function applyLiveStatusToMapPins(params: {
   let changed = false
 
   for (const pin of pins) {
-    if (!needsPinRecalculation(pin, nowMs, isSameAmsterdamDay)) {
-      if (!openNowOnly || pin.isOpen) {
-        updated.push(pin)
-      } else {
-        changed = true
-      }
-      continue
-    }
+    const hours = needsPinRecalculation(pin, nowMs, isSameAmsterdamDay)
+      ? getHoursByStoreId(pin.storeId)
+      : null
 
-    const hours = getHoursByStoreId(pin.storeId)
     if (!hours) {
       if (!openNowOnly || pin.isOpen) {
         updated.push(pin)
@@ -115,27 +129,8 @@ export function applyLiveStatusToMapPins(params: {
       continue
     }
 
-    const nextOpening = liveStatus.nextOpening
-      ? {
-          relation: liveStatus.nextOpening.relation,
-          dayOfWeek: liveStatus.nextOpening.dayOfWeek,
-          opensAt: liveStatus.nextOpening.opensAt,
-          daysAhead: liveStatus.nextOpening.daysAhead,
-          instant: liveStatus.nextOpening.instant,
-        }
-      : null
-
-    const statusUnchanged =
-      pin.isOpen === liveStatus.isOpen &&
-      pin.hasOpeningHours === liveStatus.hasOpeningHours &&
-      pin.closesAt === liveStatus.closesAt &&
-      pin.closesAtInstant === liveStatus.closesAtInstant &&
-      pin.nextOpening?.relation === nextOpening?.relation &&
-      pin.nextOpening?.opensAt === nextOpening?.opensAt &&
-      pin.nextOpening?.dayOfWeek === nextOpening?.dayOfWeek &&
-      pin.nextOpening?.instant === nextOpening?.instant
-
-    if (statusUnchanged) {
+    const nextOpening = toGraphqlNextOpening(liveStatus.nextOpening)
+    if (isPinStatusUnchanged(pin, liveStatus, nextOpening)) {
       updated.push(pin)
     } else {
       changed = true
@@ -150,10 +145,67 @@ export function applyLiveStatusToMapPins(params: {
     }
   }
 
+  const hasChanged = changed || updated.length !== pins.length
   return {
-    pins: changed || updated.length !== pins.length ? updated : (pins as StoreMapPinItem[]),
+    pins: hasChanged ? updated : (pins as StoreMapPinItem[]),
     amsterdamDayKey,
     recalculatedCount,
-    changed: changed || updated.length !== pins.length,
+    changed: hasChanged,
+  }
+}
+
+export interface LiveMapPinsCache {
+  source: readonly StoreMapPinItem[]
+  openNowOnly: boolean
+  amsterdamDayKey: string | null
+  pins: StoreMapPinItem[]
+}
+
+/**
+ * Pure incremental derivation for Vue 3.5 `computed((previous) => ...)`:
+ * reuses the previous derived pin array on quiet minute ticks without closure side effects.
+ */
+export function deriveLiveMapPinsState(params: {
+  rawPins: StoreMapPinItem[]
+  isMounted: boolean
+  nowMs: number
+  openNowOnly: boolean
+  previous: LiveMapPinsCache | undefined
+  getHoursByStoreId: (storeId: string) => WeeklyOpeningHoursInput | null
+}): LiveMapPinsCache {
+  const { rawPins, isMounted, nowMs, openNowOnly, previous, getHoursByStoreId } = params
+
+  if (!isMounted) {
+    return {
+      source: rawPins,
+      openNowOnly,
+      amsterdamDayKey: null,
+      pins: rawPins,
+    }
+  }
+
+  const canReusePrevious =
+    previous !== undefined &&
+    previous.amsterdamDayKey !== null &&
+    previous.source === rawPins &&
+    previous.openNowOnly === openNowOnly
+
+  const result = applyLiveStatusToMapPins({
+    pins: canReusePrevious ? previous.pins : rawPins,
+    nowMs,
+    openNowOnly,
+    previousAmsterdamDayKey: canReusePrevious ? previous.amsterdamDayKey : null,
+    getHoursByStoreId,
+  })
+
+  if (canReusePrevious && !result.changed && result.amsterdamDayKey === previous.amsterdamDayKey) {
+    return previous
+  }
+
+  return {
+    source: rawPins,
+    openNowOnly,
+    amsterdamDayKey: result.amsterdamDayKey,
+    pins: result.pins,
   }
 }

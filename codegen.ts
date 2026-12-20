@@ -8,6 +8,7 @@ const config: CodegenConfig = {
       config: {
         federation: true,
         useIndexSignature: true,
+        useTypeImports: true,
         strictScalars: true,
         enumsAsTypes: true,
         contextType: '../context.js#GraphqlContext',

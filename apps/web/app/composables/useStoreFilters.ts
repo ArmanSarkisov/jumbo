@@ -1,3 +1,4 @@
+import { parseAtOverrideMs } from '@jumbo/opening-hours'
 import {
   BOOLEAN_FILTER_KEYS,
   VALID_LOCATION_TYPES,
@@ -5,8 +6,6 @@ import {
 } from '~/constants/storeFilters'
 import type { LocationType, StoreFilterInput } from '~/graphql/generated/graphql'
 import {
-  DEFAULT_PAGE_SIZE,
-  DEFAULT_VIEW_MODE,
   PREFERENCE_COOKIE_KEYS,
   VALID_PAGE_SIZES,
   VALID_VIEW_MODES,
@@ -46,33 +45,19 @@ export function useStoreFilters() {
 
   // Persist display preferences in SSR-readable cookies so the server renders the user's
   // exact view mode and page size on first paint (zero CLS / hydration layout shift).
-  const pageSizeCookie = useCookie<number | null>(PREFERENCE_COOKIE_KEYS.pageSize, {
+  const cookieOptions = {
     default: () => null,
     maxAge: ONE_YEAR_SECONDS,
     sameSite: 'lax',
     secure: isSecureContext,
     path: '/',
-  })
+  } as const
 
-  const viewCookie = useCookie<ViewMode | null>(PREFERENCE_COOKIE_KEYS.viewMode, {
-    default: () => null,
-    maxAge: ONE_YEAR_SECONDS,
-    sameSite: 'lax',
-    secure: isSecureContext,
-    path: '/',
-  })
+  const pageSizeCookie = useCookie<number | null>(PREFERENCE_COOKIE_KEYS.pageSize, cookieOptions)
+  const viewCookie = useCookie<ViewMode | null>(PREFERENCE_COOKIE_KEYS.viewMode, cookieOptions)
 
-  const pageSize = computed(() =>
-    pageSizeCookie.value == null
-      ? DEFAULT_PAGE_SIZE
-      : parseStoredPageSize(pageSizeCookie.value),
-  )
-
-  const view = computed<ViewMode>(() =>
-    viewCookie.value == null
-      ? DEFAULT_VIEW_MODE
-      : parseStoredViewMode(viewCookie.value),
-  )
+  const pageSize = computed(() => parseStoredPageSize(pageSizeCookie.value))
+  const view = computed<ViewMode>(() => parseStoredViewMode(viewCookie.value))
 
   const state = computed<StoreLocatorState>(() => {
     const q = route.query
@@ -83,6 +68,7 @@ export function useStoreFilters() {
     const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1
 
     const atParam = parseString(q.at).trim()
+    const validAt = atParam && parseAtOverrideMs(atParam) !== null ? atParam : null
 
     const booleanFlags = Object.fromEntries(
       BOOLEAN_FILTER_KEYS.map((key) => [key, parseBool(q[key])]),
@@ -96,7 +82,7 @@ export function useStoreFilters() {
       page,
       pageSize: pageSize.value,
       view: view.value,
-      at: atParam || null,
+      at: validAt,
     }
   })
 
@@ -112,17 +98,7 @@ export function useStoreFilters() {
     return filter
   })
 
-  const activeFilterCount = computed(() => {
-    const s = state.value
-    let count = 0
-    if (s.query.trim()) count += 1
-    if (s.city.trim()) count += 1
-    if (s.locationType) count += 1
-    for (const key of BOOLEAN_FILTER_KEYS) {
-      if (s[key]) count += 1
-    }
-    return count
-  })
+  const activeFilterCount = computed(() => Object.keys(graphqlFilter.value).length)
 
   async function updateQuery(
     patch: Partial<Omit<StoreLocatorState, 'pageSize' | 'view'>>,
@@ -131,7 +107,7 @@ export function useStoreFilters() {
     const next = {
       ...state.value,
       ...patch,
-      page: resetPage ? (patch.page ?? 1) : (patch.page ?? state.value.page),
+      page: patch.page ?? (resetPage ? 1 : state.value.page),
     }
 
     const queryObj: Record<string, string> = {}
@@ -156,7 +132,7 @@ export function useStoreFilters() {
   }
 
   function setView(nextView: ViewMode) {
-    if (!(VALID_VIEW_MODES as readonly string[]).includes(nextView)) return
+    if (!VALID_VIEW_MODES.includes(nextView)) return
     viewCookie.value = nextView
   }
 

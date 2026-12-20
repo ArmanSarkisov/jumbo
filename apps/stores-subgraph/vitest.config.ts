@@ -7,7 +7,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
-      include: ['src/domain/**/*.ts', 'src/graphql/resolvers.ts'],
+      include: ['src/config.ts', 'src/domain/**/*.ts', 'src/graphql/resolvers.ts', 'src/graphql/server.ts'],
     },
   },
 })

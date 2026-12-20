@@ -34,37 +34,45 @@ function computeScheduleVersion(stores: readonly ParsedStore[]): string {
 }
 
 export function createStoreRepository(stores: readonly ParsedStore[]): StoreRepository {
+  const frozenStores = Object.freeze([...stores])
   const byId = new Map<string, ParsedStore>()
   const locationTypeCounts = new Map<LocationType, number>()
-  const scheduleVersion = computeScheduleVersion(stores)
+  const scheduleVersion = computeScheduleVersion(frozenStores)
 
   for (const type of LOCATION_TYPES) {
     locationTypeCounts.set(type, 0)
   }
 
-  for (const store of stores) {
+  for (const store of frozenStores) {
+    if (byId.has(store.storeId)) {
+      throw new Error(`Duplicate storeId detected in repository: "${store.storeId}"`)
+    }
     byId.set(store.storeId, store)
     const current = locationTypeCounts.get(store.facilities.locationType) ?? 0
     locationTypeCounts.set(store.facilities.locationType, current + 1)
   }
 
-  const orderedLocationTypes = LOCATION_TYPES.map((locationType) => ({
-    locationType,
-    count: locationTypeCounts.get(locationType) ?? 0,
-  })).filter((entry) => entry.count > 0)
+  const orderedLocationTypes = Object.freeze(
+    LOCATION_TYPES.map((locationType) =>
+      Object.freeze({
+        locationType,
+        count: locationTypeCounts.get(locationType) ?? 0,
+      }),
+    ).filter((entry) => entry.count > 0),
+  )
 
   return {
     scheduleVersion,
-    getAll: () => stores,
+    getAll: () => frozenStores,
     getById: (storeId) => byId.get(storeId) ?? null,
     getFacets: (now) => {
-      const openNowCount = computeOpenStoreIds(stores, now.getTime()).size
+      const openNowCount = computeOpenStoreIds(frozenStores, now.getTime()).size
       return {
         asOf: now.toISOString(),
         scheduleVersion,
-        totalStores: stores.length,
+        totalStores: frozenStores.length,
         openNowCount,
-        locationTypes: orderedLocationTypes,
+        locationTypes: orderedLocationTypes.map((entry) => ({ ...entry })),
       }
     },
   }

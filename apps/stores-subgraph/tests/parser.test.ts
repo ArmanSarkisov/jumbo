@@ -6,7 +6,7 @@ import {
   parseStoreDataset,
   sanitizeCoordinates,
 } from '../src/domain/parser.js'
-import { loadDefaultStoreRepository } from '../src/domain/repository.js'
+import { createStoreRepository, loadDefaultStoreRepository } from '../src/domain/repository.js'
 
 describe('store parser & data sanitization', () => {
   it('loads and validates all 806 stores from jumbo-store-data.json', () => {
@@ -84,5 +84,110 @@ describe('store parser & data sanitization', () => {
   it('rejects structurally invalid datasets via Zod schema validation', () => {
     expect(() => parseStoreDataset({ stores: [{ storeId: '' }] })).toThrow()
     expect(() => parseStoreDataset({})).toThrow()
+  })
+
+  it('rejects duplicate storeId records in both parser and repository', () => {
+    const repo = loadDefaultStoreRepository()
+    const sample = repo.getById('3126')!
+
+    expect(() => createStoreRepository([sample, sample])).toThrow(/Duplicate storeId/)
+
+    const rawValidStore = {
+      storeId: 'dup-1',
+      name: 'Jumbo Test',
+      complexNumber: 1,
+      websiteURL: 'https://www.jumbo.com/winkels/test',
+      facilities: sample.facilities,
+      commerce: {
+        inStore: { available: true },
+        homeDelivery: { available: false },
+        collection: { available: false },
+      },
+      location: {
+        latitude: 51.479272,
+        longitude: 5.46338,
+        address: {
+          street: 'Teststraat',
+          houseNumber: '1',
+          postalCode: '5628AJ',
+          city: 'Eindhoven',
+          countryCode: 'NL',
+        },
+      },
+      openingHours: {},
+    }
+
+    expect(() => parseStoreDataset({ stores: [rawValidStore, rawValidStore] })).toThrow(
+      /Duplicate storeId/,
+    )
+  })
+
+  it('enforces http(s) protocol on websiteURL and rejects javascript/data URLs', () => {
+    const repo = loadDefaultStoreRepository()
+    const sample = repo.getById('3126')!
+    const makeStore = (websiteURL?: string) => ({
+      storeId: 'url-test',
+      name: 'Jumbo URL Test',
+      complexNumber: 1,
+      websiteURL,
+      facilities: sample.facilities,
+      commerce: {
+        inStore: { available: true },
+        homeDelivery: { available: false },
+        collection: { available: false },
+      },
+      location: {
+        latitude: 51.479272,
+        longitude: 5.46338,
+        address: {
+          street: 'Teststraat',
+          postalCode: '5628AJ',
+          city: 'Eindhoven',
+          countryCode: 'NL',
+        },
+      },
+      openingHours: {},
+    })
+
+    expect(parseStoreDataset({ stores: [makeStore('https://www.jumbo.com')] })).toHaveLength(1)
+    expect(parseStoreDataset({ stores: [makeStore('http://www.jumbo.com')] })).toHaveLength(1)
+    expect(() =>
+      parseStoreDataset({ stores: [makeStore('javascript:alert(1)')] }),
+    ).toThrow()
+    expect(() =>
+      parseStoreDataset({ stores: [makeStore('data:text/html,<script>alert(1)</script>')] }),
+    ).toThrow()
+  })
+
+  it('protects repository collections against external mutation and updates scheduleVersion when hours change', () => {
+    const repo = loadDefaultStoreRepository()
+    const s1 = repo.getById('3126')!
+    const s2 = repo.getById('3754')!
+    const input = [s1]
+    const customRepo = createStoreRepository(input)
+
+    // Mutating caller input array must not affect repository
+    input.push(s2)
+    expect(customRepo.getAll()).toHaveLength(1)
+    expect(Object.isFrozen(customRepo.getAll())).toBe(true)
+
+    // Mutating returned facets must not affect subsequent getFacets calls
+    const facetsA = customRepo.getFacets(new Date('2026-01-12T11:00:00Z'))
+    facetsA.locationTypes.push({ locationType: 'HUB', count: 999 })
+    facetsA.locationTypes[0]!.count = 999
+    const facetsB = customRepo.getFacets(new Date('2026-01-12T11:00:00Z'))
+    expect(facetsB.locationTypes).toHaveLength(1)
+    expect(facetsB.locationTypes[0]?.count).toBe(1)
+
+    // Changing opening hours must produce a distinct scheduleVersion
+    const modifiedStore = {
+      ...s1,
+      openingHours: {
+        ...s1.openingHours,
+        monday: null,
+      },
+    }
+    const modifiedRepo = createStoreRepository([modifiedStore])
+    expect(modifiedRepo.scheduleVersion).not.toBe(customRepo.scheduleVersion)
   })
 })

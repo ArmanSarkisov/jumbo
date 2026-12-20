@@ -13,10 +13,16 @@ const INDEX_TTL_MS = 60 * 60 * 1000 // 1 hour
 const MAX_RETRY_ATTEMPTS = 3
 const BASE_RETRY_DELAY_MS = 15_000
 
+type RawScheduleEntries = GetStoreOpeningIndexQuery['storeOpeningIndex']['entries']
+
 interface CachedScheduleIndexPayload {
   scheduleVersion: string
   fetchedAtMs: number
-  entries: GetStoreOpeningIndexQuery['storeOpeningIndex']['entries']
+  entries: RawScheduleEntries
+}
+
+function isFresh(timestampMs: number, nowMs = Date.now()): boolean {
+  return nowMs - timestampMs < INDEX_TTL_MS
 }
 
 function readCachedIndex(): CachedScheduleIndexPayload | null {
@@ -48,9 +54,7 @@ function writeCachedIndex(payload: CachedScheduleIndexPayload): void {
   }
 }
 
-function normalizeEntries(
-  rawEntries: GetStoreOpeningIndexQuery['storeOpeningIndex']['entries'],
-): StoreScheduleEntry[] {
+function normalizeEntries(rawEntries: RawScheduleEntries): StoreScheduleEntry[] {
   return rawEntries.map((entry) => ({
     storeId: entry.storeId,
     openingHours: normalizeWeeklyOpeningHours(entry.openingHours),
@@ -65,41 +69,24 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
   const { execute } = useGraphqlClient()
 
   const scheduleEntries = shallowRef<StoreScheduleEntry[] | null>(null)
-  const scheduleById = shallowRef<ReadonlyMap<string, StoreScheduleEntry['openingHours']>>(new Map())
   const scheduleVersion = ref<string | null>(null)
-  const fetchedAtMs = ref<number>(0)
   const hasError = ref(false)
-  const hasBeenRequested = ref(false)
 
+  let fetchedAtMs = 0
+  let hasBeenRequested = false
   let inFlightLoad: Promise<void> | null = null
   let activeAbortController: AbortController | null = null
   let retryAttempts = 0
   let retryTimer: ReturnType<typeof setTimeout> | null = null
 
-  const isReady = computed(() => scheduleEntries.value !== null && scheduleEntries.value.length > 0)
+  const hasEntries = () => Boolean(scheduleEntries.value?.length)
 
-  const openStoreIds = computed<ReadonlySet<string> | null>(() => {
-    const entries = scheduleEntries.value
-    if (!entries || entries.length === 0) return null
-    return computeOpenStoreIds(entries, clockMs.value)
-  })
-
-  const liveOpenNowCount = computed<number | null>(() => {
-    return openStoreIds.value ? openStoreIds.value.size : null
-  })
-
-  function setNormalizedEntries(entries: StoreScheduleEntry[]) {
-    scheduleEntries.value = entries
-    const map = new Map<string, StoreScheduleEntry['openingHours']>()
-    for (const entry of entries) {
-      map.set(entry.storeId, entry.openingHours)
-    }
-    scheduleById.value = map
-  }
-
-  function getHoursByStoreId(storeId: string): StoreScheduleEntry['openingHours'] | null {
-    return scheduleById.value.get(storeId) ?? null
-  }
+  const scheduleById = computed<ReadonlyMap<string, StoreScheduleEntry['openingHours']>>(
+    () =>
+      new Map(
+        (scheduleEntries.value ?? []).map((entry) => [entry.storeId, entry.openingHours]),
+      ),
+  )
 
   function computeOpenIdsAt(timestampMs: number): ReadonlySet<string> | null {
     const entries = scheduleEntries.value
@@ -107,9 +94,38 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
     return computeOpenStoreIds(entries, timestampMs)
   }
 
+  const openStoreIds = computed<ReadonlySet<string> | null>(() =>
+    computeOpenIdsAt(clockMs.value),
+  )
+
+  const liveOpenNowCount = computed<number | null>(() => openStoreIds.value?.size ?? null)
+
+  function getHoursByStoreId(storeId: string): StoreScheduleEntry['openingHours'] | null {
+    return scheduleById.value.get(storeId) ?? null
+  }
+
+  function clearRetryTimer() {
+    if (!retryTimer) return
+    clearTimeout(retryTimer)
+    retryTimer = null
+  }
+
+  function applyPayload(
+    rawEntries: RawScheduleEntries,
+    version: string,
+    timestampMs: number,
+  ) {
+    scheduleEntries.value = normalizeEntries(rawEntries)
+    scheduleVersion.value = version
+    fetchedAtMs = timestampMs
+    hasError.value = false
+    retryAttempts = 0
+    clearRetryTimer()
+  }
+
   function scheduleRetryWithBackoff() {
     if (!import.meta.client || retryAttempts >= MAX_RETRY_ATTEMPTS) return
-    if (retryTimer) clearTimeout(retryTimer)
+    clearRetryTimer()
     const delayMs = BASE_RETRY_DELAY_MS * 2 ** retryAttempts
     retryAttempts += 1
     retryTimer = setTimeout(() => {
@@ -122,57 +138,47 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
 
   async function loadIndex(options: { expectedVersion?: string | null; force?: boolean } = {}) {
     if (!import.meta.client) return
-    hasBeenRequested.value = true
+    hasBeenRequested = true
 
     const nowMs = Date.now()
     const versionMatches =
       !options.expectedVersion || scheduleVersion.value === options.expectedVersion
-    const isFresh = nowMs - fetchedAtMs.value < INDEX_TTL_MS
 
-    if (!options.force && isReady.value && versionMatches && isFresh) {
+    if (!options.force && hasEntries() && versionMatches && isFresh(fetchedAtMs, nowMs)) {
       return
     }
 
-    if (!options.force && !isReady.value) {
+    if (!options.force && !hasEntries()) {
       const cached = readCachedIndex()
       if (
         cached &&
-        nowMs - cached.fetchedAtMs < INDEX_TTL_MS &&
+        isFresh(cached.fetchedAtMs, nowMs) &&
         (!options.expectedVersion || cached.scheduleVersion === options.expectedVersion)
       ) {
-        setNormalizedEntries(normalizeEntries(cached.entries))
-        scheduleVersion.value = cached.scheduleVersion
-        fetchedAtMs.value = cached.fetchedAtMs
-        hasError.value = false
+        applyPayload(cached.entries, cached.scheduleVersion, cached.fetchedAtMs)
         return
       }
     }
 
-    if (inFlightLoad) {
+    if (!options.force && inFlightLoad) {
       return inFlightLoad
     }
 
     activeAbortController?.abort()
-    activeAbortController = new AbortController()
-    const signal = activeAbortController.signal
+    const controller = new AbortController()
+    activeAbortController = controller
+    const { signal } = controller
 
     inFlightLoad = (async () => {
       try {
         const result = await execute(GetStoreOpeningIndexDocument, undefined, { signal })
         if (signal.aborted) return
         const payload = result.storeOpeningIndex
-        setNormalizedEntries(normalizeEntries(payload.entries))
-        scheduleVersion.value = payload.scheduleVersion
-        fetchedAtMs.value = Date.now()
-        hasError.value = false
-        retryAttempts = 0
-        if (retryTimer) {
-          clearTimeout(retryTimer)
-          retryTimer = null
-        }
+        const completedAtMs = Date.now()
+        applyPayload(payload.entries, payload.scheduleVersion, completedAtMs)
         writeCachedIndex({
           scheduleVersion: payload.scheduleVersion,
-          fetchedAtMs: fetchedAtMs.value,
+          fetchedAtMs: completedAtMs,
           entries: payload.entries,
         })
       } catch {
@@ -180,7 +186,9 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
         hasError.value = true
         scheduleRetryWithBackoff()
       } finally {
-        inFlightLoad = null
+        if (activeAbortController === controller) {
+          inFlightLoad = null
+        }
       }
     })()
 
@@ -188,28 +196,27 @@ export function useOpeningScheduleIndex(clockMs: Readonly<Ref<number>>) {
   }
 
   function ensureVersion(serverScheduleVersion: string | null | undefined) {
-    if (!import.meta.client || !serverScheduleVersion || !hasBeenRequested.value) return
+    if (!import.meta.client || !serverScheduleVersion || !hasBeenRequested) return
     if (scheduleVersion.value && scheduleVersion.value !== serverScheduleVersion) {
       void loadIndex({ expectedVersion: serverScheduleVersion, force: true })
-    } else if (!isReady.value && !inFlightLoad) {
+    } else if (!hasEntries() && !inFlightLoad) {
       void loadIndex({ expectedVersion: serverScheduleVersion })
     }
   }
 
   function checkExpiryOnResume() {
-    if (!import.meta.client || !hasBeenRequested.value) return
-    if (!isReady.value || Date.now() - fetchedAtMs.value >= INDEX_TTL_MS) {
-      void loadIndex({ force: !isReady.value })
+    if (!import.meta.client || !hasBeenRequested) return
+    if (!hasEntries() || !isFresh(fetchedAtMs)) {
+      void loadIndex({ force: !hasEntries() })
     }
   }
 
   onBeforeUnmount(() => {
     activeAbortController?.abort()
-    if (retryTimer) clearTimeout(retryTimer)
+    clearRetryTimer()
   })
 
   return {
-    isReady,
     hasError: readonly(hasError),
     scheduleVersion: readonly(scheduleVersion),
     openStoreIds,

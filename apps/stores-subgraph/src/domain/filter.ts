@@ -1,4 +1,4 @@
-import { computeOpeningStatus } from './openingHours.js'
+import { createOpeningStatusEvaluator } from './openingHours.js'
 import { normalizeSearchText } from './parser.js'
 import type {
   PaginatedStoresResult,
@@ -10,19 +10,39 @@ const DEFAULT_PAGE = 1
 const DEFAULT_PAGE_SIZE = 12
 const MAX_PAGE_SIZE = 100
 
+export interface PreparedSearchQuery {
+  normalized: string
+  compact: string
+  tokens: readonly string[]
+}
+
+/**
+ * Normalizes and tokenizes a raw search query once so it can be reused across
+ * all stores without repeating Unicode NFD normalization and regex work.
+ */
+export function prepareSearchQuery(rawQuery: string): PreparedSearchQuery {
+  const normalized = normalizeSearchText(rawQuery)
+  if (!normalized) {
+    return { normalized: '', compact: '', tokens: [] }
+  }
+  return {
+    normalized,
+    compact: normalized.replace(/\s+/g, ''),
+    tokens: normalized.split(' ').filter(Boolean),
+  }
+}
+
 /**
  * Checks whether a store matches a normalized multi-token search query.
  * Returns a relevance score (> 0 when matching, 0 when not matching).
  */
 export function scoreStoreSearchMatch(
   store: ParsedStore,
-  rawQuery: string,
+  query: string | PreparedSearchQuery,
 ): number {
-  const normalizedQuery = normalizeSearchText(rawQuery)
+  const prepared = typeof query === 'string' ? prepareSearchQuery(query) : query
+  const { normalized: normalizedQuery, compact: compactQuery, tokens } = prepared
   if (!normalizedQuery) return 1
-
-  const compactQuery = normalizedQuery.replace(/\s+/g, '')
-  const tokens = normalizedQuery.split(' ').filter(Boolean)
 
   // Every search token must appear somewhere in the store's combined search fields
   // (or as a compact postal-code match when user omits/includes the Dutch space)
@@ -68,12 +88,16 @@ export function filterStores(
     return [...stores]
   }
 
-  const normalizedQuery = criteria.query ? normalizeSearchText(criteria.query) : ''
+  const preparedQuery = criteria.query ? prepareSearchQuery(criteria.query) : null
+  const hasQuery = Boolean(preparedQuery?.normalized)
   const normalizedCity = criteria.city ? normalizeSearchText(criteria.city) : ''
   const allowedLocationTypes =
     criteria.locationTypes && criteria.locationTypes.length > 0
       ? new Set(criteria.locationTypes)
       : null
+  const openEvaluator = criteria.openNow
+    ? createOpeningStatusEvaluator(now.getTime())
+    : null
 
   const scored: Array<{ store: ParsedStore; score: number }> = []
 
@@ -115,24 +139,21 @@ export function filterStores(
     }
 
     let score = 1
-    if (normalizedQuery) {
-      score = scoreStoreSearchMatch(store, normalizedQuery)
+    if (hasQuery && preparedQuery) {
+      score = scoreStoreSearchMatch(store, preparedQuery)
       if (score <= 0) {
         continue
       }
     }
 
-    if (criteria.openNow) {
-      const status = computeOpeningStatus(store.openingHours, now)
-      if (!status.isOpen) {
-        continue
-      }
+    if (openEvaluator && !openEvaluator.isOpen(store.openingHours)) {
+      continue
     }
 
     scored.push({ store, score })
   }
 
-  if (normalizedQuery) {
+  if (hasQuery) {
     scored.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score
       return a.store.name.localeCompare(b.store.name, 'nl')

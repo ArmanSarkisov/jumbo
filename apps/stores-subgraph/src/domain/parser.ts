@@ -258,5 +258,12 @@ export function parseStore(raw: RawStore): ParsedStore {
  */
 export function parseStoreDataset(unknownInput: unknown): ParsedStore[] {
   const validated = rawStoreDatasetSchema.parse(unknownInput)
-  return validated.stores.map(parseStore)
+  const seenIds = new Set<string>()
+  return validated.stores.map((raw) => {
+    if (seenIds.has(raw.storeId)) {
+      throw new Error(`Duplicate storeId detected in dataset: "${raw.storeId}"`)
+    }
+    seenIds.add(raw.storeId)
+    return parseStore(raw)
+  })
 }

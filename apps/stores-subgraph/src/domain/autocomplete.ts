@@ -1,5 +1,4 @@
-import { scoreStoreSearchMatch } from './filter.js'
-import { normalizeSearchText } from './parser.js'
+import { prepareSearchQuery, scoreStoreSearchMatch } from './filter.js'
 import type { ParsedStore, SearchSuggestionItem } from './types.js'
 
 const DEFAULT_LIMIT = 8
@@ -14,7 +13,8 @@ export function getAutocompleteSuggestions(
   rawQuery: string,
   requestedLimit?: number | null,
 ): SearchSuggestionItem[] {
-  const normalizedQuery = normalizeSearchText(rawQuery)
+  const preparedQuery = prepareSearchQuery(rawQuery)
+  const normalizedQuery = preparedQuery.normalized
   if (!normalizedQuery) {
     return []
   }
@@ -22,7 +22,10 @@ export function getAutocompleteSuggestions(
   const limit = Math.min(MAX_LIMIT, Math.max(1, Math.floor(requestedLimit ?? DEFAULT_LIMIT)))
 
   // 1. Collect matching cities with counts
-  const cityCounts = new Map<string, { displayCity: string; count: number; rank: number }>()
+  const cityCounts = new Map<
+    string,
+    { normCity: string; displayCity: string; count: number; rank: number }
+  >()
   for (const store of stores) {
     const normCity = store.searchIndex.city
     if (!normCity.includes(normalizedQuery)) {
@@ -35,6 +38,7 @@ export function getAutocompleteSuggestions(
     } else {
       const rank = normCity === normalizedQuery ? 3 : normCity.startsWith(normalizedQuery) ? 2 : 1
       cityCounts.set(normCity, {
+        normCity,
         displayCity: store.address.displayCity,
         count: 1,
         rank,
@@ -51,7 +55,7 @@ export function getAutocompleteSuggestions(
     .slice(0, Math.min(3, Math.ceil(limit / 2)))
 
   const citySuggestions: SearchSuggestionItem[] = sortedCities.map((entry) => ({
-    id: `city:${normalizeSearchText(entry.displayCity)}`,
+    id: `city:${entry.normCity}`,
     kind: 'CITY',
     label: entry.displayCity,
     secondaryLabel: null,
@@ -60,10 +64,14 @@ export function getAutocompleteSuggestions(
     matchCount: entry.count,
   }))
 
-  // 2. Collect top matching stores
-  const remainingSlots = Math.max(1, limit - citySuggestions.length)
+  // 2. Collect top matching stores only when slots remain
+  const remainingSlots = limit - citySuggestions.length
+  if (remainingSlots <= 0) {
+    return citySuggestions
+  }
+
   const matchingStores = stores
-    .map((store) => ({ store, score: scoreStoreSearchMatch(store, normalizedQuery) }))
+    .map((store) => ({ store, score: scoreStoreSearchMatch(store, preparedQuery) }))
     .filter((entry) => entry.score > 0)
     .sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score
@@ -81,5 +89,5 @@ export function getAutocompleteSuggestions(
     matchCount: null,
   }))
 
-  return [...citySuggestions, ...storeSuggestions].slice(0, limit)
+  return [...citySuggestions, ...storeSuggestions]
 }

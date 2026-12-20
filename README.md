@@ -4,7 +4,8 @@ A full-stack **Nuxt 4 + TypeScript + Apollo Federation v2 GraphQL** store locato
 
 It fulfills **all MoSCoW functional and non-functional requirements** (`Must`, `Should`, `Could`) as well as **both bonus challenges** (Federated GraphQL server & GitHub Actions CI).
 
-> Looking for architectural rationale, alternative options considered, and trade-offs? See **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)**.
+> Looking for architectural rationale and trade-offs? See **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)**.
+> Looking for CI/CD workflows, container architecture, environment variables, and rollback runbooks? See **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)**.
 
 ---
 
@@ -61,9 +62,9 @@ This runs both `@jumbo/stores-subgraph` (`:4000`) and `@jumbo/web` (`:3000`) in 
 | **Could** | Extra JSON data (facilities & commerce) | Highlight chips on cards + native accessible detail dialog with 7-day opening hours table, all 14 facility attributes, and commerce channels |
 | **Could** | Internationalization & localization | `@nuxtjs/i18n` (`strategy: 'prefix'`) with explicit URL locales (`/en-NL` default, `/nl-NL` Dutch) preserving query filters on switch |
 | **Could** | Error & loading states | Skeleton cards, empty state with filter reset, and alert banner with Retry action |
-| **Could** | Automated E2E tests | Playwright suite testing pagination, closed next-opening status, EN/NL switching, keyboard autocomplete, detail dialog, map, error recovery, and Axe WCAG 2.1 AA |
+| **Could** | Automated E2E tests | Playwright technical E2E + Axe WCAG 2.1 AA suite **plus** lightweight Cucumber BDD Gherkin scenarios (`pnpm test:bdd`) covering core customer journeys |
 | **Bonus 1** | Federated GraphQL server | Standalone Node `@apollo/subgraph` + `graphql-yoga` Federation v2 subgraph (`@key(fields: "storeId")`, `_service { sdl }`, `_entities`) consumed via thin Nuxt BFF proxy `/api/graphql` |
-| **Bonus 2** | GitHub Actions CI | `.github/workflows/ci.yml` running codegen verification, ESLint, TypeScript typecheck, Vitest + coverage, production build, Playwright E2E + Axe audit, and Docker builds |
+| **Bonus 2** | GitHub Actions CI/CD | `.github/workflows/ci.yml` (codegen parity, ESLint, TypeScript, Vitest + coverage, production build, Playwright E2E + Cucumber BDD + Axe a11y, Compose & root container runtime smoke checks) + `.github/workflows/cd.yml` (immutable GHCR image delivery, `:production` manifest promotion, pluggable deploy hooks, rollback without rebuild, post-deploy smoke verification) |
 
 ---
 
@@ -92,11 +93,17 @@ Inspecting `jumbo-store-data.json` surfaced several real-world inconsistencies t
 
 ```bash
 pnpm dev             # Run GraphQL subgraph (:4000) + Nuxt web app (:3000)
+pnpm verify          # Run codegen:check, lint, typecheck, and unit/integration tests
 pnpm codegen         # Regenerate GraphQL server & client TypeScript types
+pnpm codegen:check   # Verify generated GraphQL artifacts are up to date (works pre-commit & in CI)
 pnpm lint            # Run ESLint across the workspace
-pnpm typecheck       # Run TypeScript checks across subgraph & Nuxt web app
+pnpm typecheck       # Run TypeScript checks across shared package, subgraph & Nuxt web app
 pnpm test            # Run Vitest unit & GraphQL integration tests
 pnpm test:coverage   # Run tests with v8 coverage report
-pnpm build           # Production build for both apps
+pnpm build           # Production build for all packages & apps
+pnpm smoke           # Run live health, readiness, SSR & GraphQL BFF smoke checks
 pnpm test:e2e        # Run Playwright E2E & WCAG 2.1 AA Axe audit (requires running servers)
+pnpm test:bdd        # Run Cucumber BDD Gherkin acceptance scenarios (requires running servers)
+pnpm docker:up       # Build and start isolated multi-container Docker Compose stack
+pnpm docker:down     # Gracefully stop Docker Compose stack
 ```

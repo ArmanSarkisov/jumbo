@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { Search, X } from 'lucide-vue-next'
 import { ComboboxAnchor, ComboboxInput, ComboboxRoot } from 'reka-ui'
-import type { StoreSuggestion } from '~/composables/useStoreAutocomplete'
+import {
+  MIN_AUTOCOMPLETE_QUERY_LENGTH,
+  type StoreSuggestion,
+} from '~/composables/useStoreAutocomplete'
 
-const props = defineProps<{
-  modelValue: string
-}>()
+const searchText = defineModel<string>({ required: true })
 
 const emit = defineEmits<{
-  'update:modelValue': [value: string]
   submit: [query: string]
   selectCity: [city: string]
   selectStore: [storeId: string, label: string]
@@ -19,45 +19,41 @@ const { t } = useI18n()
 const inputId = useId()
 const { suggestions, isLoading, fetchSuggestions, clearSuggestions } = useStoreAutocomplete()
 
-const searchText = ref(props.modelValue)
 const isOpen = ref(false)
 const selectedSuggestion = ref<StoreSuggestion | null>(null)
-const hasUserHighlightedOption = ref(false)
+let hasUserHighlightedOption = false
 let selectedInCurrentTurn = false
 
-watch(
-  () => props.modelValue,
-  (next) => {
-    if (next !== searchText.value) {
-      searchText.value = next
-    }
-  },
+const hasMinQueryLength = computed(
+  () => searchText.value.trim().length >= MIN_AUTOCOMPLETE_QUERY_LENGTH,
 )
-
-watch(isOpen, (open) => {
-  if (!open) {
-    hasUserHighlightedOption.value = false
-  }
-})
-
+const showDropdown = computed(() => isOpen.value && hasMinQueryLength.value)
 const citySuggestions = computed(() =>
   suggestions.value.filter((item) => item.kind === 'CITY'),
 )
-
 const storeSuggestions = computed(() =>
   suggestions.value.filter((item) => item.kind === 'STORE'),
 )
 
-const showDropdown = computed(
-  () => isOpen.value && searchText.value.trim().length >= 2,
-)
+watch(isOpen, (open) => {
+  if (!open) {
+    hasUserHighlightedOption = false
+  }
+})
+
+function closeDropdown(clear = false) {
+  isOpen.value = false
+  hasUserHighlightedOption = false
+  if (clear) {
+    clearSuggestions()
+  }
+}
 
 function handleSearchTermChange(nextTerm: string) {
   searchText.value = nextTerm
-  hasUserHighlightedOption.value = false
-  emit('update:modelValue', nextTerm)
+  hasUserHighlightedOption = false
   fetchSuggestions(nextTerm)
-  isOpen.value = nextTerm.trim().length >= 2
+  isOpen.value = nextTerm.trim().length >= MIN_AUTOCOMPLETE_QUERY_LENGTH
 }
 
 function handleSuggestionSelect(item: StoreSuggestion | null) {
@@ -67,21 +63,17 @@ function handleSuggestionSelect(item: StoreSuggestion | null) {
     selectedInCurrentTurn = false
   })
 
-  isOpen.value = false
-  hasUserHighlightedOption.value = false
-  clearSuggestions()
+  closeDropdown(true)
   selectedSuggestion.value = null
 
   if (item.kind === 'CITY' && item.city) {
     searchText.value = ''
-    emit('update:modelValue', '')
     emit('selectCity', item.city)
     return
   }
 
   if (item.kind === 'STORE' && item.storeId) {
     searchText.value = item.label
-    emit('update:modelValue', item.label)
     emit('selectStore', item.storeId, item.label)
   }
 }
@@ -91,16 +83,14 @@ function handleFormSubmit() {
     selectedInCurrentTurn = false
     return
   }
-  isOpen.value = false
-  hasUserHighlightedOption.value = false
-  clearSuggestions()
+  closeDropdown(true)
   emit('submit', searchText.value.trim())
 }
 
 function handleInputKeydown(event: KeyboardEvent) {
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     if (showDropdown.value && suggestions.value.length > 0) {
-      hasUserHighlightedOption.value = true
+      hasUserHighlightedOption = true
     }
     return
   }
@@ -112,24 +102,20 @@ function handleInputKeydown(event: KeyboardEvent) {
       return
     }
     // Only let Reka UI select a suggestion when the user explicitly navigated the list
-    if (!showDropdown.value || suggestions.value.length === 0 || !hasUserHighlightedOption.value) {
+    if (!showDropdown.value || suggestions.value.length === 0 || !hasUserHighlightedOption) {
       event.preventDefault()
       event.stopPropagation()
       handleFormSubmit()
     }
   } else if (event.key === 'Escape') {
-    isOpen.value = false
-    hasUserHighlightedOption.value = false
+    closeDropdown()
   }
 }
 
 function handleClear() {
   searchText.value = ''
   selectedSuggestion.value = null
-  isOpen.value = false
-  hasUserHighlightedOption.value = false
-  clearSuggestions()
-  emit('update:modelValue', '')
+  closeDropdown(true)
   emit('clear')
 }
 </script>
@@ -169,7 +155,7 @@ function handleClear() {
             :placeholder="t('search.placeholder')"
             class="min-h-12 w-full bg-transparent px-3 py-2.5 text-base text-jumbo-ink placeholder:text-[#737373] focus:outline-none [&::-webkit-search-cancel-button]:hidden"
             @update:model-value="handleSearchTermChange"
-            @focus="isOpen = searchText.trim().length >= 2 && suggestions.length > 0"
+            @focus="isOpen = hasMinQueryLength && suggestions.length > 0"
             @keydown.capture="handleInputKeydown"
           />
           <button

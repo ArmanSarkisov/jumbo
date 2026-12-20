@@ -20,7 +20,14 @@ export const rawStoreSchema = z.object({
   storeId: z.string().min(1),
   name: z.string().min(1),
   complexNumber: z.number().int(),
-  websiteURL: z.string().url().optional(),
+  websiteURL: z
+    .string()
+    .url()
+    .refine((value) => {
+      const { protocol } = new URL(value)
+      return protocol === 'https:' || protocol === 'http:'
+    }, 'websiteURL must use http or https protocol')
+    .optional(),
   facilities: z.object({
     cookingStudio: z.boolean(),
     dryCleaning: z.boolean(),

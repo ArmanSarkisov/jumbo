@@ -1,16 +1,9 @@
 <script setup lang="ts">
+import { ExternalLink, Info, MapPin } from 'lucide-vue-next'
 import {
-  Car,
-  ExternalLink,
-  Flower2,
-  Info,
-  MapPin,
-  Package,
-  ScanLine,
-  Truck,
-  Wifi,
-  Wine,
-} from 'lucide-vue-next'
+  MAX_VISIBLE_STORE_HIGHLIGHTS,
+  STORE_CARD_HIGHLIGHTS,
+} from '~/constants/storeDetails'
 import type { StoreCardItem } from '~/utils/liveStoreStatus'
 import { toSafeExternalUrl } from '~/utils/safeUrl'
 
@@ -30,38 +23,16 @@ const { t } = useI18n()
 
 const safeWebsiteUrl = computed(() => toSafeExternalUrl(props.store.websiteUrl))
 
-const highlightChips = computed(() => {
-  const chips: Array<{ key: string; label: string; icon: Component }> = []
-  const f = props.store.facilities
-  const c = props.store.commerce
+const highlightChips = computed(() =>
+  STORE_CARD_HIGHLIGHTS.filter((chip) => chip.isEnabled(props.store)),
+)
 
-  if (f.parking === 'FREE') {
-    chips.push({ key: 'parking', label: t('parkingTypes.FREE'), icon: Car })
-  }
-  if (c.homeDelivery.available) {
-    chips.push({ key: 'homeDelivery', label: t('filters.homeDelivery'), icon: Truck })
-  }
-  if (c.collection.available) {
-    chips.push({ key: 'collection', label: t('filters.collection'), icon: Package })
-  }
-  if (f.selfScan) {
-    chips.push({ key: 'selfScan', label: t('facilities.selfScan'), icon: ScanLine })
-  }
-  if (f.wifi) {
-    chips.push({ key: 'wifi', label: t('facilities.wifi'), icon: Wifi })
-  }
-  if (f.flowers) {
-    chips.push({ key: 'flowers', label: t('facilities.flowers'), icon: Flower2 })
-  }
-  if (f.liquorService) {
-    chips.push({ key: 'liquorService', label: t('facilities.liquorService'), icon: Wine })
-  }
-
-  return chips
-})
-
-const visibleChips = computed(() => highlightChips.value.slice(0, 4))
-const extraChipsCount = computed(() => Math.max(0, highlightChips.value.length - 4))
+const visibleChips = computed(() =>
+  highlightChips.value.slice(0, MAX_VISIBLE_STORE_HIGHLIGHTS),
+)
+const extraChipsCount = computed(() =>
+  Math.max(0, highlightChips.value.length - MAX_VISIBLE_STORE_HIGHLIGHTS),
+)
 </script>
 
 <template>
@@ -119,7 +90,7 @@ const extraChipsCount = computed(() => Math.max(0, highlightChips.value.length -
           variant="neutral"
         >
           <component :is="chip.icon" class="h-3 w-3 text-jumbo-muted" aria-hidden="true" />
-          <span>{{ chip.label }}</span>
+          <span>{{ t(chip.labelKey) }}</span>
         </Badge>
         <Badge v-if="extraChipsCount > 0" as="li" variant="muted">
           {{ t('card.moreFacilities', { count: extraChipsCount }) }}

@@ -1,3 +1,16 @@
+export {
+  DAYS_OF_WEEK,
+  DAY_KEYS,
+  type DayKey,
+  type DayOfWeek,
+  type DayOpeningHours,
+  type NextOpening,
+  type OpeningRelation,
+  type OpeningStatus,
+  type WeeklyOpeningHours,
+} from '@jumbo/opening-hours'
+import type { WeeklyOpeningHours } from '@jumbo/opening-hours'
+
 export const LOCATION_TYPES = [
   'SUPERMARKET',
   'SUPERMARKET_PICK_UP_POINT',
@@ -14,39 +27,6 @@ export type ParkingType = (typeof PARKING_TYPES)[number]
 
 export const PICK_UP_TYPES = ['NONE', 'INSIDE', 'OUTSIDE'] as const
 export type PickUpType = (typeof PICK_UP_TYPES)[number]
-
-export const DAYS_OF_WEEK = [
-  'MONDAY',
-  'TUESDAY',
-  'WEDNESDAY',
-  'THURSDAY',
-  'FRIDAY',
-  'SATURDAY',
-  'SUNDAY',
-] as const
-
-export type DayOfWeek = (typeof DAYS_OF_WEEK)[number]
-
-export type DayKey =
-  | 'monday'
-  | 'tuesday'
-  | 'wednesday'
-  | 'thursday'
-  | 'friday'
-  | 'saturday'
-  | 'sunday'
-
-export const DAY_KEYS: readonly DayKey[] = [
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-  'sunday',
-] as const
-
-export type OpeningRelation = 'TODAY' | 'TOMORROW' | 'UPCOMING_DAY'
 
 export interface StoreAddress {
   street: string
@@ -96,35 +76,6 @@ export interface StoreCommerce {
   inStore: CommerceChannel
   homeDelivery: CommerceChannel
   collection: CommerceChannel
-}
-
-export interface DayOpeningHours {
-  opensAt: string
-  closesAt: string
-  opensAtMinutes: number
-  closesAtMinutes: number
-  isOvernight: boolean
-}
-
-export type WeeklyOpeningHours = Record<DayKey, DayOpeningHours | null>
-
-export interface NextOpening {
-  relation: OpeningRelation
-  dayOfWeek: DayOfWeek
-  opensAt: string
-  daysAhead: number
-  instantMs: number
-  instant: string
-}
-
-export interface OpeningStatus {
-  isOpen: boolean
-  hasOpeningHours: boolean
-  todayDay: DayOfWeek
-  closesAt: string | null
-  closesAtInstantMs: number | null
-  closesAtInstant: string | null
-  nextOpening: NextOpening | null
 }
 
 export interface ParsedStore {

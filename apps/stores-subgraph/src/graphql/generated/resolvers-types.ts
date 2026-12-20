@@ -1,5 +1,5 @@
-import { GraphQLResolveInfo } from 'graphql';
-import { GraphqlContext } from '../context.js';
+import type { GraphQLResolveInfo } from 'graphql';
+import type { GraphqlContext } from '../context.js';
 export type Maybe<T> = T | null;
 export type InputMaybe<T> = Maybe<T>;
 export type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };

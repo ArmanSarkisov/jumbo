@@ -94,6 +94,79 @@ dialog.jumbo-dialog::backdrop {
   font-family: var(--font-sans) !important;
 }
 
+.jumbo-map-popup {
+  min-width: 210px;
+  max-width: 260px;
+}
+
+.leaflet-popup-content .jumbo-map-popup__title {
+  margin: 0 0 4px;
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--color-jumbo-ink);
+  line-height: 1.3;
+}
+
+.leaflet-popup-content .jumbo-map-popup__address {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--color-jumbo-muted);
+  line-height: 1.4;
+}
+
+.jumbo-map-popup__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.jumbo-map-popup__badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.jumbo-map-popup__badge--open {
+  background-color: var(--color-jumbo-open-bg);
+  color: var(--color-jumbo-open);
+}
+
+.jumbo-map-popup__badge--closed {
+  background-color: var(--color-jumbo-closed-bg);
+  color: var(--color-jumbo-closed);
+}
+
+.jumbo-map-popup__badge--unknown {
+  background-color: var(--color-jumbo-surface);
+  color: var(--color-jumbo-muted);
+}
+
+.jumbo-map-popup__detail {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-jumbo-muted);
+}
+
+.jumbo-map-popup__cta {
+  width: 100%;
+  cursor: pointer;
+  border: none;
+  border-radius: 8px;
+  background-color: var(--color-jumbo-yellow);
+  color: var(--color-jumbo-ink);
+  font-weight: 700;
+  font-size: 12px;
+  padding: 7px 10px;
+}
+
+.jumbo-map-popup__cta:hover {
+  background-color: var(--color-jumbo-yellow-hover);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

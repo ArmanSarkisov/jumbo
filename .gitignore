@@ -7,8 +7,28 @@ dist
 coverage
 playwright-report
 test-results
+
+# Environment & secrets
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+*credentials*.json
+*secret*.json
+.npmrc.local
+
+# Local databases & artifacts
+*.sqlite
+*.sqlite3
+*.db
+BACKEND_REMEDIATION_REPORT.md
+
+# OS & logs
 .DS_Store
+Thumbs.db
 *.log

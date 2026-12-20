@@ -4,30 +4,33 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   quality:
     name: Codegen, Lint & Typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: '.node-version'
           cache: 'pnpm'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Verify GraphQL codegen is up to date
-        run: |
-          pnpm codegen
-          git diff --exit-code apps/stores-subgraph/src/graphql/generated apps/web/app/graphql/generated
+        run: pnpm codegen:check
 
       - name: Lint workspace
         run: pnpm lint
@@ -38,12 +41,13 @@ jobs:
   unit-tests:
     name: Unit & Subgraph Integration Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: '.node-version'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -53,15 +57,16 @@ jobs:
         run: pnpm test:coverage
 
   e2e-and-a11y:
-    name: Build, Playwright E2E & WCAG 2.1 AA Audit
+    name: Build, Playwright E2E, Cucumber BDD & WCAG 2.1 AA Audit
     runs-on: ubuntu-latest
     needs: [quality, unit-tests]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: '.node-version'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -73,19 +78,32 @@ jobs:
       - name: Build subgraph and Nuxt web app
         run: pnpm build
 
-      - name: Start services and run Playwright E2E + Axe tests
+      - name: Start services and run smoke, Playwright E2E, Cucumber BDD & Axe tests
         env:
           NUXT_GRAPHQL_ENDPOINT: http://127.0.0.1:4000/graphql
           E2E_BASE_URL: http://127.0.0.1:3000
+          BUILD_SHA: ${{ github.sha }}
         run: |
-          pnpm --filter @jumbo/stores-subgraph start &
+          set -euo pipefail
+          PORT=4000 HOST=127.0.0.1 pnpm --filter @jumbo/stores-subgraph start &
           SUBGRAPH_PID=$!
           PORT=3000 HOST=127.0.0.1 pnpm --filter @jumbo/web start &
           WEB_PID=$!
-          trap "kill $SUBGRAPH_PID $WEB_PID 2>/dev/null || true" EXIT
+          trap 'kill "$SUBGRAPH_PID" "$WEB_PID" 2>/dev/null || true; wait "$SUBGRAPH_PID" "$WEB_PID" 2>/dev/null || true' EXIT
 
-          npx --yes wait-on http://127.0.0.1:4000/health http://127.0.0.1:3000/api/health -t 30000
+          node scripts/smoke-test.mjs \
+            --wait-only \
+            --url http://127.0.0.1:4000/health \
+            --url http://127.0.0.1:3000/api/ready \
+            --timeout 30000
+
+          node scripts/smoke-test.mjs \
+            --web-url http://127.0.0.1:3000 \
+            --subgraph-url http://127.0.0.1:4000 \
+            --expected-revision "$BUILD_SHA"
+
           pnpm test:e2e
+          pnpm test:bdd
 
       - name: Upload Playwright report on failure
         if: failure()
@@ -96,14 +114,66 @@ jobs:
           retention-days: 7
 
   docker-verify:
-    name: Docker Build Verification
+    name: Docker Build & Runtime Smoke Verification
     runs-on: ubuntu-latest
     needs: [quality, unit-tests]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build multi-container Compose images
-        run: docker compose build
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
 
-      - name: Build convenience single-container Dockerfile
-        run: docker build -t jumbo-store-locator:ci .
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Validate Compose configurations
+        run: |
+          docker compose config --quiet
+          IMAGE_REPO_OWNER=ci IMAGE_TAG=sha-verify docker compose -f docker-compose.prod.yml config --quiet
+
+      - name: Build and verify multi-container Compose stack
+        env:
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${BUILD_SHA:0:7}"
+          BUILD_SHA="$SHORT_SHA" docker compose build
+          BUILD_SHA="$SHORT_SHA" docker compose up -d
+          node scripts/smoke-test.mjs \
+            --web-url http://127.0.0.1:3000 \
+            --subgraph-url http://127.0.0.1:4000 \
+            --expected-revision "$SHORT_SHA" \
+            --timeout 45000
+
+      - name: Dump Compose logs on failure
+        if: failure()
+        run: docker compose logs --tail=100
+
+      - name: Tear down Compose stack
+        if: always()
+        run: docker compose down -v --timeout 15
+
+      - name: Build and verify single-container convenience Dockerfile
+        env:
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${BUILD_SHA:0:7}"
+          docker build \
+            --build-arg BUILD_SHA="$SHORT_SHA" \
+            -t jumbo-store-locator:ci .
+          docker run -d --name jumbo-single-ci -p 3001:3000 jumbo-store-locator:ci
+          node scripts/smoke-test.mjs \
+            --web-url http://127.0.0.1:3001 \
+            --expected-revision "$SHORT_SHA" \
+            --timeout 45000
+          docker stop --time 15 jumbo-single-ci
+
+      - name: Dump single-container logs on failure
+        if: failure()
+        run: docker logs --tail=100 jumbo-single-ci || true
+
+      - name: Remove single-container test instance
+        if: always()
+        run: docker rm -f jumbo-single-ci || true

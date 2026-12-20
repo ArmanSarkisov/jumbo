@@ -1,22 +1,37 @@
+import { createGraphQLError } from 'graphql-yoga'
 import { getAutocompleteSuggestions } from '../domain/autocomplete.js'
 import { filterStores, paginateStores } from '../domain/filter.js'
-import { computeOpeningStatus, resolveEvaluationDate } from '../domain/openingHours.js'
-import type { ParsedStore, WeeklyOpeningHours } from '../domain/types.js'
-import type { GraphqlContext } from './context.js'
+import {
+  createOpeningStatusEvaluator,
+  parseAtOverrideMs,
+  type OpeningStatusEvaluator,
+} from '../domain/openingHours.js'
+import type { NextOpening, ParsedStore, WeeklyOpeningHours } from '../domain/types.js'
 import type {
-  QueryStoreArgs,
-  QueryStoreFilterFacetsArgs,
-  QueryStoreMapPinsArgs,
-  QueryStoreSuggestionsArgs,
-  QueryStoresArgs,
-  SearchSuggestion,
+  NextOpening as GraphqlNextOpening,
+  Resolvers,
   Store,
-  StoreConnection,
-  StoreFilterFacets,
   StoreMapPin,
-  StoreOpeningIndex,
   WeeklyOpeningHours as GraphqlWeeklyOpeningHours,
 } from './generated/resolvers-types.js'
+
+function resolveQueryEvaluationDate(
+  at: string | null | undefined,
+  fallback: Date,
+): Date {
+  if (!at || !at.trim()) {
+    return fallback
+  }
+
+  const parsedMs = parseAtOverrideMs(at)
+  if (parsedMs === null) {
+    throw createGraphQLError('Invalid ISO-8601 timestamp for argument "at".', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    })
+  }
+
+  return new Date(parsedMs)
+}
 
 function toGraphqlWeeklyHours(hours: WeeklyOpeningHours): GraphqlWeeklyOpeningHours {
   return {
@@ -44,8 +59,19 @@ function toGraphqlWeeklyHours(hours: WeeklyOpeningHours): GraphqlWeeklyOpeningHo
   }
 }
 
-function toGraphqlStore(store: ParsedStore, now: Date): Store {
-  const status = computeOpeningStatus(store.openingHours, now)
+function mapNextOpening(nextOpening: NextOpening | null): GraphqlNextOpening | null {
+  if (!nextOpening) return null
+  return {
+    relation: nextOpening.relation,
+    dayOfWeek: nextOpening.dayOfWeek,
+    opensAt: nextOpening.opensAt,
+    daysAhead: nextOpening.daysAhead,
+    instant: nextOpening.instant,
+  }
+}
+
+function toGraphqlStore(store: ParsedStore, evaluator: OpeningStatusEvaluator): Store {
+  const status = evaluator.evaluate(store.openingHours)
   return {
     storeId: store.storeId,
     complexNumber: store.complexNumber,
@@ -62,53 +88,36 @@ function toGraphqlStore(store: ParsedStore, now: Date): Store {
       todayDay: status.todayDay,
       closesAt: status.closesAt,
       closesAtInstant: status.closesAtInstant,
-      nextOpening: status.nextOpening
-        ? {
-            relation: status.nextOpening.relation,
-            dayOfWeek: status.nextOpening.dayOfWeek,
-            opensAt: status.nextOpening.opensAt,
-            daysAhead: status.nextOpening.daysAhead,
-            instant: status.nextOpening.instant,
-          }
-        : null,
+      nextOpening: mapNextOpening(status.nextOpening),
     },
   }
 }
 
-export const resolvers = {
+export const resolvers: Resolvers = {
   Query: {
-    stores(
-      _parent: unknown,
-      args: QueryStoresArgs,
-      context: GraphqlContext,
-    ): StoreConnection {
-      const evalDate = args.at ? resolveEvaluationDate(args.at) : context.evaluationDate
+    stores(_parent, args, context) {
+      const evalDate = resolveQueryEvaluationDate(args.at, context.evaluationDate)
       const filtered = filterStores(context.repository.getAll(), args.filter, evalDate)
       const paginated = paginateStores(filtered, args.page, args.pageSize)
+      const evaluator = createOpeningStatusEvaluator(evalDate.getTime())
 
       return {
         asOf: evalDate.toISOString(),
         scheduleVersion: context.repository.scheduleVersion,
         ...paginated,
-        items: paginated.items.map((store) => toGraphqlStore(store, evalDate)),
+        items: paginated.items.map((store) => toGraphqlStore(store, evaluator)),
       }
     },
 
-    store(
-      _parent: unknown,
-      args: QueryStoreArgs,
-      context: GraphqlContext,
-    ): Store | null {
-      const evalDate = args.at ? resolveEvaluationDate(args.at) : context.evaluationDate
+    store(_parent, args, context) {
+      const evalDate = resolveQueryEvaluationDate(args.at, context.evaluationDate)
       const found = context.repository.getById(args.storeId)
-      return found ? toGraphqlStore(found, evalDate) : null
+      if (!found) return null
+      const evaluator = createOpeningStatusEvaluator(evalDate.getTime())
+      return toGraphqlStore(found, evaluator)
     },
 
-    storeSuggestions(
-      _parent: unknown,
-      args: QueryStoreSuggestionsArgs,
-      context: GraphqlContext,
-    ): SearchSuggestion[] {
+    storeSuggestions(_parent, args, context) {
       return getAutocompleteSuggestions(
         context.repository.getAll(),
         args.query,
@@ -116,18 +125,22 @@ export const resolvers = {
       )
     },
 
-    storeMapPins(
-      _parent: unknown,
-      args: QueryStoreMapPinsArgs,
-      context: GraphqlContext,
-    ): StoreMapPin[] {
-      const evalDate = args.at ? resolveEvaluationDate(args.at) : context.evaluationDate
-      const filtered = filterStores(context.repository.getAll(), args.filter, evalDate)
+    storeMapPins(_parent, args, context) {
+      const evalDate = resolveQueryEvaluationDate(args.at, context.evaluationDate)
+      const filterOpenNow = Boolean(args.filter?.openNow)
+      const preFilter =
+        args.filter && filterOpenNow
+          ? { ...args.filter, openNow: false }
+          : args.filter
+      const filtered = filterStores(context.repository.getAll(), preFilter, evalDate)
+      const evaluator = createOpeningStatusEvaluator(evalDate.getTime())
 
       const pins: StoreMapPin[] = []
       for (const store of filtered) {
         if (!store.coordinates) continue
-        const status = computeOpeningStatus(store.openingHours, evalDate)
+        const status = evaluator.evaluate(store.openingHours)
+        if (filterOpenNow && !status.isOpen) continue
+
         pins.push({
           storeId: store.storeId,
           name: store.name,
@@ -140,34 +153,18 @@ export const resolvers = {
           hasOpeningHours: status.hasOpeningHours,
           closesAt: status.closesAt,
           closesAtInstant: status.closesAtInstant,
-          nextOpening: status.nextOpening
-            ? {
-                relation: status.nextOpening.relation,
-                dayOfWeek: status.nextOpening.dayOfWeek,
-                opensAt: status.nextOpening.opensAt,
-                daysAhead: status.nextOpening.daysAhead,
-                instant: status.nextOpening.instant,
-              }
-            : null,
+          nextOpening: mapNextOpening(status.nextOpening),
         })
       }
       return pins
     },
 
-    storeFilterFacets(
-      _parent: unknown,
-      args: QueryStoreFilterFacetsArgs,
-      context: GraphqlContext,
-    ): StoreFilterFacets {
-      const evalDate = args.at ? resolveEvaluationDate(args.at) : context.evaluationDate
+    storeFilterFacets(_parent, args, context) {
+      const evalDate = resolveQueryEvaluationDate(args.at, context.evaluationDate)
       return context.repository.getFacets(evalDate)
     },
 
-    storeOpeningIndex(
-      _parent: unknown,
-      _args: unknown,
-      context: GraphqlContext,
-    ): StoreOpeningIndex {
+    storeOpeningIndex(_parent, _args, context) {
       return {
         scheduleVersion: context.repository.scheduleVersion,
         serverTime: context.evaluationDate.toISOString(),
@@ -178,7 +175,7 @@ export const resolvers = {
       }
     },
 
-    serverTime(_parent: unknown, _args: unknown, context: GraphqlContext): string {
+    serverTime(_parent, _args, context) {
       return context.evaluationDate.toISOString()
     },
   },
@@ -188,12 +185,11 @@ export const resolvers = {
      * Apollo Federation v2 entity reference resolver (`_entities` query).
      * Allows an upstream Apollo Router / Supergraph to join `Store` entities across subgraphs.
      */
-    __resolveReference(
-      reference: { storeId: string },
-      context: GraphqlContext,
-    ): Store | null {
+    __resolveReference(reference, context) {
       const found = context.repository.getById(reference.storeId)
-      return found ? toGraphqlStore(found, context.evaluationDate) : null
+      if (!found) return null
+      const evaluator = createOpeningStatusEvaluator(context.evaluationDate.getTime())
+      return toGraphqlStore(found, evaluator)
     },
   },
 }

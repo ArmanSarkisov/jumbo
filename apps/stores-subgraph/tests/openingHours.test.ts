@@ -1,6 +1,8 @@
+import { computeOpenStoreIds } from '@jumbo/opening-hours'
 import { describe, expect, it } from 'vitest'
 import {
   computeOpeningStatus,
+  createOpeningStatusEvaluator,
   parseDayOpeningHours,
   parseWallClockTime,
 } from '../src/domain/openingHours.js'
@@ -129,5 +131,30 @@ describe('openingHours engine', () => {
     expect(emptyStatus.isOpen).toBe(false)
     expect(emptyStatus.hasOpeningHours).toBe(false)
     expect(emptyStatus.nextOpening).toBeNull()
+  })
+
+  it('maintains 100% parity between createOpeningStatusEvaluator, computeOpeningStatus, and computeOpenStoreIds across all 806 stores', () => {
+    const repo = loadDefaultStoreRepository()
+    const allStores = repo.getAll()
+    const testDates = [
+      new Date('2026-01-12T11:00:00.000Z'), // Winter midday (12:00 CET)
+      new Date('2026-01-12T20:00:00.000Z'), // Winter evening boundary (21:00 CET)
+      new Date('2026-03-29T06:00:00.000Z'), // Spring DST morning (08:00 CEST)
+      new Date('2026-10-25T07:00:00.000Z'), // Fall DST morning (08:00 CET)
+    ]
+
+    for (const date of testDates) {
+      const nowMs = date.getTime()
+      const evaluator = createOpeningStatusEvaluator(nowMs)
+      const batchOpenIds = computeOpenStoreIds(allStores, nowMs)
+
+      for (const store of allStores) {
+        const evaluated = evaluator.evaluate(store.openingHours)
+        const direct = computeOpeningStatus(store.openingHours, date)
+        expect(evaluated).toEqual(direct)
+        expect(evaluator.isOpen(store.openingHours)).toBe(direct.isOpen)
+        expect(batchOpenIds.has(store.storeId)).toBe(direct.isOpen)
+      }
+    }
   })
 })

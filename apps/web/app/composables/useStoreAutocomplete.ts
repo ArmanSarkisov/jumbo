@@ -3,6 +3,8 @@ import {
   type GetStoreSuggestionsQuery,
 } from '~/graphql/generated/graphql'
 
+export const MIN_AUTOCOMPLETE_QUERY_LENGTH = 2
+
 export type StoreSuggestion = GetStoreSuggestionsQuery['storeSuggestions'][number]
 
 export function useStoreAutocomplete(debounceMs = 160) {
@@ -28,7 +30,7 @@ export function useStoreAutocomplete(debounceMs = 160) {
     abortInFlight()
 
     const trimmed = rawQuery.trim()
-    if (trimmed.length < 2) {
+    if (trimmed.length < MIN_AUTOCOMPLETE_QUERY_LENGTH) {
       requestSequence += 1
       suggestions.value = []
       isLoading.value = false

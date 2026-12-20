@@ -15,8 +15,8 @@ This document records the architectural decisions made for the Jumbo Store Locat
 | **Styling & Accessibility** | **Tailwind CSS v4** + Jumbo design tokens + **Reka UI** (Combobox) + native `<dialog>` | Exact Jumbo.com brand aesthetic with WCAG 2.1 AA keyboard/ARIA behavior and zero manual focus-trap hacks. |
 | **Map Visualization (Could)** | **Leaflet** + OpenStreetMap tiles + marker clustering (lazy-loaded client-only) | Zero API keys or billing required (instant Docker/local UX), lightweight, and deterministic in headless Playwright CI. |
 | **Package Manager** | **`pnpm`** (workspace monorepo + Corepack) | Strict dependency isolation (no phantom deps), built-in workspace & `pnpm deploy` for lean Docker layers, fast CI caching. |
-| **Time & Opening Hours** | Server-side calculation in `Europe/Amsterdam` returning structured `OpeningStatus` + client-side `@nuxtjs/i18n` localization (`en` default, `nl` toggle) | Immune to viewer/CI browser timezone differences, handles CET/CEST DST cleanly, and keeps domain logic decoupled from translation strings. |
-| **CI/CD (Bonus 2)** | **GitHub Actions CI** (codegen check, lint, typecheck, Vitest + coverage, build, Playwright E2E + Axe a11y, Docker build); CD target pluggable | High confidence on every commit; CD target (GHCR / Render / Fly.io / Vercel) kept modular. |
+| **Time & Opening Hours** | Shared pure ESM rules (`@jumbo/opening-hours`) in `Europe/Amsterdam` with tick-scoped memoization + client-side `@nuxtjs/i18n` localization (`en` default, `nl` toggle) | Immune to viewer/CI browser timezone differences, handles CET/CEST (and all IANA) DST transitions cleanly, keeps backend hot paths < 2.1 ms, and decouples domain logic from translation strings. |
+| **CI/CD (Bonus 2)** | **GitHub Actions CI + CD** (`ci.yml` + `cd.yml` + `dependabot.yml`): full validation + container runtime smoke checks + immutable GHCR image delivery, manifest promotion/rollback, and pluggable live deploy hooks | High confidence on every PR and commit from clean checkouts; zero external secrets required for GHCR artifact delivery; see [docs/DEPLOYMENT.md](./DEPLOYMENT.md). |
 
 ---
 
@@ -38,7 +38,7 @@ This document records the architectural decisions made for the Jumbo Store Locat
 
 | Option | Description | Pros | Cons |
 |---|---|---|---|
-| **A. Per-service `Dockerfile`s + `docker-compose.yml` + Convenience Root `Dockerfile`** *(Chosen)* | Each service has a lean single-process multi-stage `Dockerfile` orchestrated via `docker compose up --build`. A root `Dockerfile` also runs both processes with clean `SIGTERM` forwarding. | Works regardless of whether an interviewer runs `docker compose up` OR literally runs `docker build . && docker run -p 3000:3000`. | Root convenience container runs 2 Node processes (explicitly documented as assessment convenience, not production Kubernetes practice). |
+| **A. Per-service `Dockerfile`s + `docker-compose.yml` + Convenience Root `Dockerfile`** *(Chosen)* | Each service has a lean single-process multi-stage `Dockerfile` orchestrated via `docker compose up --build`. A root `Dockerfile` also runs both processes via `docker/start-all.mjs` with coordinated `SIGTERM` shutdown and fail-fast exit if either child terminates unexpectedly (by code or signal). | Works regardless of whether an interviewer runs `docker compose up` OR literally runs `docker build . && docker run -p 3000:3000`. | Root convenience container runs 2 Node processes (explicitly documented as assessment convenience, not production Kubernetes practice). |
 | **B. `docker-compose.yml` only (2 Dockerfiles)** | Pure single-process-per-container Docker best practice. | Strict container hygiene. | Fails if a reviewer runs `docker build .` at repo root. |
 | **C. Single `Dockerfile` only (requires Embedded Nitro)** | One image, one process. | Zero orchestration friction. | Forces sacrificing standalone GraphQL process isolation. |
 
@@ -96,8 +96,10 @@ Inspecting `jumbo-store-data.json` (806 stores) revealed real production-like in
    - *Chosen:* Normalize to `coordinates: null` so they remain browsable in the paginated list (*"all stores"* requirement) while being safely excluded from map markers and `fitBounds`.
    - *Alternative:* Filter test records out by default (conflicts with *"all stores from the provided JSON document"*).
 3. **Opening hours timezones (`+01:00` on 803 stores vs. `Z` on 3 stores) & incomplete hours (`3071` has only `closesAt: "00:01+01:00"`, 12 stores have `{}` on all days):**
-   - *Chosen:* Evaluate all NL store wall-clock times (`HH:MM`) in **`Europe/Amsterdam`** (CET/CEST DST-aware, injectable `now` clock for deterministic tests) and cap the next-opening search at 7 days to return `hasOpeningHours: false` with zero risk of infinite loops.
+   - *Chosen:* Evaluate all NL store wall-clock times (`HH:MM`) in **`Europe/Amsterdam`** via `@jumbo/opening-hours` (DST-aware with `±24h` offset bracketing valid across all IANA zones, injectable `now` clock for deterministic tests) and cap the next-opening search at 7 days to return `hasOpeningHours: false` with zero risk of infinite loops. Invalid GraphQL `at` timestamp overrides fail fast with `BAD_USER_INPUT` (unmasked via Yoga's `createGraphQLError`) while omitted/blank `at` honors immutable per-request `context.evaluationDate`.
    - *Alternative:* Strictly parse raw ISO offsets (`+01:00`/`Z`) — shifts Dutch stores by +1 hour during summer CEST and shifts the 3 `Z` stores incorrectly.
+4. **Startup data invariants & defensive hygiene:**
+   - *Chosen:* Zod enforces `http:`/`https:` schemes on `websiteURL` (rejecting `javascript:`/`data:` URLs), both `parseStoreDataset` and `createStoreRepository` fail fast on duplicate `storeId` records, and the in-memory repository exposes frozen defensive copies so callers cannot mutate shared state.
 
 ---
 
@@ -122,6 +124,12 @@ Inspecting `jumbo-store-data.json` (806 stores) revealed real production-like in
 | **E. Hot-Reloadable File / Object Storage Polling** (GCS / S3 + `ETag`) | Fetch JSON from S3/GCS or mounted volume; atomically swap the immutable `StoreRepository` reference on `ETag` change. | Live store/holiday-hour updates without redeploying containers; zero-downtime swaps. | Eventual consistency across pods; still in-memory per replica. | Frequently updated store metadata without running a full DB. |
 | **F. PostgreSQL + PostGIS + OpenSearch/Meilisearch + Redis** *(Production Jumbo scale)* | Postgres/PostGIS as source of truth (ACID updates, `ST_DWithin` / bbox geo queries, cursor pagination), synced via CDC to OpenSearch/Meilisearch for typo-tolerant autocomplete, cached via Redis & Apollo Router `@cacheControl`. | Real-time writes, horizontal scaling across replicas, geo-distance sorting (*"nearest stores"*), enterprise HA. | Significant infrastructure & operational overhead; poor take-home DX. | Real production Jumbo Tech Campus backend behind Apollo Router. |
 
+#### Backend Module Boundaries & Operational Profile (`apps/stores-subgraph`)
+- **`src/config.ts`:** Pure fail-fast runtime configuration (`parsePort` validating `1..65535`, `resolveEnableGraphiql` defaulting off in production, `resolveCorsConfig` defaulting off in production, and `SERVER_HTTP_TIMEOUTS`).
+- **`src/domain/`:** Framework-free domain modules (`rawSchema.ts`, `parser.ts`, `repository.ts`, `filter.ts`, `autocomplete.ts`, `openingHours.ts`, `types.ts` re-exporting opening-hours types from `@jumbo/opening-hours`) with pre-parsed search queries (`prepareSearchQuery`) and tick-scoped `openNow` evaluation.
+- **`src/graphql/`:** Apollo Federation v2.7 SDL (`schema.graphql`), immutable per-request `GraphqlContext`, GraphQL Codegen–enforced `Resolvers` (`resolvers.ts`, with strict per-field `at` validation isolated across aliased root fields), and HTTP/Yoga server assembly (`server.ts`) exposing `GET`/`HEAD` `/health` (with `storeCount` & `scheduleVersion`, returning `405` on unsupported methods) and tuned Node HTTP timeouts (`10s` keep-alive, `15s` headers, `30s` request).
+- **`src/index.ts`:** Startup diagnostics (`stores`, `scheduleVersion`), `server.on('error')` handling, and idempotent graceful shutdown (`server.closeIdleConnections()` + 8 s forced `closeAllConnections()` fallback).
+
 ---
 
 ### ADR-10: Live Opening Status Updates (Shared Rules + Minute-Aligned Clock + Schedule Index)
@@ -136,7 +144,7 @@ Naive 60-second GraphQL polling (`setInterval(..., 60_000)`) suffers from four s
 To solve all four without introducing WebSocket/push infrastructure, we split responsibilities cleanly:
 - **Shared Pure Rules (`packages/opening-hours`):** Framework-independent TypeScript package consumed by both `apps/stores-subgraph` and `apps/web`, implementing half-open `[opensAt, closesAt)` intervals, overnight spillover from the previous day, Amsterdam midnight rollover (`"Tomorrow"` → `"Today"`), and explicit deterministic DST rules (**fall-back ambiguity** picks the earlier/first occurrence; **spring-forward nonexistent gap** advances to the first valid instant immediately after the gap).
 - **Consistent GraphQL Snapshot + Compact Schedule Index:** Every search response includes `asOf` and a startup SHA-256 `scheduleVersion`. After hydration, the client fetches `storeOpeningIndex` (all 806 store IDs + weekly hours only, cached by `scheduleVersion` with 1-hour TTL + staggered hourly revalidation).
-  - **Measured cost (806 stores):** **7.8 kB gzipped** (293.5 kB raw), **1.36 ms** JSON parse, and **0.29 ms** per minute tick to compute `openStoreIds` across all 806 stores (down from 38.5 ms via tick-scoped UTC conversion memoization in `computeOpenStoreIds`).
+  - **Measured cost (806 stores):** **7.8 kB gzipped** (293.5 kB raw), **1.36 ms** JSON parse, and **< 0.5 ms** per tick via shared `createOpeningStatusEvaluator` UTC-conversion memoization — also reused on the backend so `filterStores({ openNow: true })` runs in **~0.42 ms** and `Query.storeMapPins` (790 pins) runs in **~1.9–2.1 ms** (down from 36–73 ms).
 - **SSR-Safe Minute-Aligned Clock:** Request-scoped Nuxt `useState` hydrates the first client render from SSR's `asOf` (zero hydration mismatch). After mount, one minute-aligned scheduler (`60_000 - (effectiveNowMs % 60_000)`) re-reads `Date.now()` on every wake, corrects device clock skew via an uncached `serverTime` request-midpoint sample, pauses while `document.visibilityState === 'hidden'`, reconciles immediately on `visibilitychange` / `pageshow` / `online`, and freezes cleanly when `?at=<ISO>` is set.
 - **Reactive Entity Repository + Membership Reconciliation:** Entities live in a `Map<storeId, Store>` decoupled from paginated result IDs, and the detail dialog tracks only `detailStoreId`. At `21:00`, cards, map pins/popups, and open dialogs flip synchronously in one Vue render; when `openNow=true`, closed rows hide immediately while the open dialog survives and flips to `"Closed"`, and a single coalesced GraphQL refresh runs **only** when exact `openStoreIds` set membership changes (even if counts stay equal), discarding stale/superseded responses via `requestKey` + `asOf` + `scheduleVersion` guards.
 
@@ -157,18 +165,38 @@ To solve all four without introducing WebSocket/push infrastructure, we split re
 
 ---
 
-### ADR-11: Future Deployment (CD) & Production Scaling Path
+### ADR-11: Continuous Delivery (CD), Hosting & Production Scaling Path
 
-When enabling the CD stage in GitHub Actions later, three clean options exist:
+The repository ships a complete **Build Once, Promote Many** delivery workflow (`.github/workflows/cd.yml`) paired with `docker-compose.prod.yml` — see **[docs/DEPLOYMENT.md](./DEPLOYMENT.md)** for full diagrams, verified hosting pricing, required secrets, and rollback runbooks.
 
 | CD Target | Effort | Pros | Cons |
 |---|---|---|---|
-| **A. GitHub Container Registry (GHCR)** | Lowest (zero external secrets; uses `GITHUB_TOKEN`) | Publishes versioned Docker images on every merge to `main`; 100% self-contained in GitHub. | Does not provide a live hosted URL by itself. |
-| **B. Managed Multi-Service PaaS (Render / Fly.io / Railway)** | Low (1 API token secret) | Deploys both `stores-subgraph` and `web` containers with live HTTPS URLs. | Requires an external account. |
-| **C. Single-Host Serverless (Vercel / Cloudflare)** | Low (if switching to Embedded Nitro adapter) | Global edge CDN + instant PR previews. | Requires deploying the subgraph separately or embedding it into Nitro. |
+| **A. GitHub Container Registry (GHCR)** *(Implemented)* | Lowest (zero external secrets; built-in `GITHUB_TOKEN`) | Publishes immutable `sha-<7char>` Docker images after CI passes on `main`, generates SLSA build provenance on public repos, and promotes `:production` manifests without rebuilding on deploy or rollback. | Artifact registry only until paired with a container host. |
+| **B. Managed Multi-Service PaaS (Render / Fly.io)** *(Supported via deploy hooks)* | Low (configure `DEPLOY_HOOK_SUBGRAPH`, `DEPLOY_HOOK_WEB`, `PRODUCTION_URL`) | Runs `stores-subgraph` privately and `web` publicly with managed HTTPS, rolling replacement, and automated post-deploy smoke verification. | Requires an external provider account (~$6–14/mo for 2 always-on small containers). |
+| **C. Self-Hosted Linux VM + `docker-compose.prod.yml`** *(Supported out of the box)* | Low | Pulls immutable GHCR images directly, keeps `stores-subgraph` on an internal-only Docker network, supports 1-command rollback. | Requires managing VM updates and TLS reverse proxy. |
 
 #### Scaling to 100,000+ Stores in Production
+- Keep port `4000` (`apps/stores-subgraph`) private behind Apollo Router and/or the Nuxt BFF (`apps/web/server/api/graphql.post.ts`) rather than directly exposed to the public internet; enforce rate limiting, persisted queries (APQ), and query depth/complexity limits at the gateway/router layer. In production (`NODE_ENV=production`), the subgraph disables GraphiQL and wildcard CORS by default unless explicitly opted in via `ENABLE_GRAPHIQL` and `CORS_ORIGIN`.
 - Replace the in-memory JSON index in `apps/stores-subgraph` with **PostgreSQL + PostGIS** (spatial bounding-box queries for map viewports) and **OpenSearch / Meilisearch** for typo-tolerant autocomplete.
 - Compose `apps/stores-subgraph` behind **Apollo Router** with persisted queries (APQ), `@cacheControl` response caching, and dedicated sibling subgraphs (e.g. Holiday Hours, Live Queue/Inventory).
 - Migrate from offset pagination (`page`/`pageSize`) to **Relay cursor-based pagination** (`after`/`first`) for large mutable datasets.
 - Cache static store detail views at the CDN edge while hydrating live open/closed indicators on the client.
+
+---
+
+### ADR-12: E2E Testing Strategy (Playwright Specs + Lightweight Cucumber BDD)
+
+We pair our existing **Playwright E2E specs** (`apps/web/tests/e2e/`) with a lean **Cucumber BDD suite** (`apps/web/tests/bdd/`) driven by standalone `@cucumber/cucumber` + Playwright Chromium (using Node 22's native TypeScript execution with zero extra build or codegen step).
+
+#### Clear Responsibility Boundary
+- **Cucumber BDD (`tests/bdd/`):** 5 plain-English Gherkin acceptance scenarios covering the core customer journeys from the assignment (paginated overview, closed next-opening message, autocomplete search & filter reset, store details & facilities modal, and EN/NL switching). Designed to stay readable by product managers, QA, and interviewers without Page Object Model boilerplate.
+- **Playwright specs (`tests/e2e/`):** Technical, white-box browser tests that do not fit natural Gherkin phrasing — virtual clock boundary testing (`page.clock`), GraphQL 502 error injection & retry recovery, BFF query allowlist security (`400`), SSR cookie persistence, mobile viewport checks, and automated Axe WCAG 2.1 AA audits.
+
+#### Alternatives Considered & Trade-Offs
+
+| Option | How It Works | Pros | Cons |
+|---|---|---|---|
+| **A. Playwright Specs + Standalone `@cucumber/cucumber`** *(Chosen)* | `@cucumber/cucumber` runs `.feature` files directly against a shared Playwright Chromium instance (`tests/bdd/steps/world.ts`), reusing the running servers in CI. | Standard Gherkin syntax; zero generated spec files; zero extra TS transpiler on Node 22; keeps technical tests cleanly separated from business acceptance scenarios. | Small browser-lifecycle hook (`world.ts`) to maintain; Cucumber runs do not automatically produce Playwright HTML trace bundles; slight intentional overlap on core happy paths. |
+| **B. `playwright-bdd` (Gherkin → Playwright spec compiler)** | Generates `.features-gen/*.spec.ts` files and executes them through Playwright Test. | Native Playwright parallelism, retries, and HTML trace viewer for BDD scenarios. | Adds a codegen step and generated test artifacts; couples Gherkin execution to a third-party compiler. |
+| **C. Playwright-Only (No Cucumber)** | All E2E tests live in `*.spec.ts`. | Lowest dependency count and single test runner. | Less readable as living acceptance documentation for non-engineering stakeholders. |
+| **D. Cucumber-Only (Migrate All E2E to Gherkin)** | Express every E2E test — including clock ticks, 502 route mocks, and Axe scans — as `.feature` scenarios. | Single E2E authoring style. | Forces awkward, overly technical Gherkin steps and adds step-definition indirection where direct Playwright code is clearer. |

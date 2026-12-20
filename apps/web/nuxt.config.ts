@@ -16,7 +16,7 @@ export default defineNuxtConfig({
   },
 
   runtimeConfig: {
-    graphqlEndpoint: process.env.NUXT_GRAPHQL_ENDPOINT || 'http://localhost:4000/graphql',
+    graphqlEndpoint: process.env.NUXT_GRAPHQL_ENDPOINT || 'http://127.0.0.1:4000/graphql',
   },
 
   i18n: {

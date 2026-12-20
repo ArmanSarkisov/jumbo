@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyLiveStatusToMapPins,
+  deriveLiveMapPinsState,
   getAmsterdamDateKey,
   type StoreMapPinItem,
 } from '../../app/utils/liveStoreStatus'
@@ -106,5 +107,79 @@ describe('applyLiveStatusToMapPins fast-path (CR-003)', () => {
     expect(result.recalculatedCount).toBe(1)
     expect(result.changed).toBe(true)
     expect(result.pins[0]?.nextOpening?.relation).toBe('TODAY')
+  })
+})
+
+describe('deriveLiveMapPinsState', () => {
+  it('passes raw pins through before mount and reuses previous cache reference on quiet ticks', () => {
+    const rawPins = [createOpenPin()]
+    const beforeMount = deriveLiveMapPinsState({
+      rawPins,
+      isMounted: false,
+      nowMs: Date.parse('2026-01-12T19:58:00.000Z'),
+      openNowOnly: false,
+      previous: undefined,
+      getHoursByStoreId: () => sampleHours,
+    })
+
+    expect(beforeMount.pins).toBe(rawPins)
+    expect(beforeMount.amsterdamDayKey).toBeNull()
+
+    const firstMounted = deriveLiveMapPinsState({
+      rawPins,
+      isMounted: true,
+      nowMs: Date.parse('2026-01-12T19:58:00.000Z'),
+      openNowOnly: false,
+      previous: beforeMount,
+      getHoursByStoreId: () => sampleHours,
+    })
+
+    expect(firstMounted.amsterdamDayKey).toBe('2026-01-12')
+
+    const quietTick = deriveLiveMapPinsState({
+      rawPins,
+      isMounted: true,
+      nowMs: Date.parse('2026-01-12T19:59:00.000Z'),
+      openNowOnly: false,
+      previous: firstMounted,
+      getHoursByStoreId: () => sampleHours,
+    })
+
+    expect(quietTick).toBe(firstMounted)
+  })
+
+  it('recomputes when crossing closing boundary or when openNowOnly toggles', () => {
+    const rawPins = [createOpenPin()]
+    const openState = deriveLiveMapPinsState({
+      rawPins,
+      isMounted: true,
+      nowMs: Date.parse('2026-01-12T19:59:00.000Z'),
+      openNowOnly: false,
+      previous: undefined,
+      getHoursByStoreId: () => sampleHours,
+    })
+
+    const closedState = deriveLiveMapPinsState({
+      rawPins,
+      isMounted: true,
+      nowMs: Date.parse('2026-01-12T20:00:00.000Z'),
+      openNowOnly: false,
+      previous: openState,
+      getHoursByStoreId: () => sampleHours,
+    })
+
+    expect(closedState).not.toBe(openState)
+    expect(closedState.pins[0]?.isOpen).toBe(false)
+
+    const filteredState = deriveLiveMapPinsState({
+      rawPins,
+      isMounted: true,
+      nowMs: Date.parse('2026-01-12T20:00:00.000Z'),
+      openNowOnly: true,
+      previous: closedState,
+      getHoursByStoreId: () => sampleHours,
+    })
+
+    expect(filteredState.pins).toHaveLength(0)
   })
 })

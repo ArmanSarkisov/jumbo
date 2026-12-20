@@ -2,13 +2,15 @@ import type L from 'leaflet'
 import type { StoreMapPinItem } from '~/utils/liveStoreStatus'
 import { formatOpeningStatusSummary, type TranslatorFn } from '~/utils/openingStatus'
 
-export function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;')
+function createTextElement<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+  text: string,
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag)
+  el.className = className
+  el.textContent = text
+  return el
 }
 
 export function createStorePinIcon(
@@ -17,9 +19,9 @@ export function createStorePinIcon(
   isSelected: boolean,
 ): L.DivIcon {
   const size = isSelected ? 34 : 26
-  const fill = isSelected ? '#1A1A1A' : '#FDC513'
-  const stroke = isSelected ? '#FDC513' : '#1A1A1A'
-  const dot = isOpen ? '#146C2E' : '#991B1B'
+  const fill = isSelected ? 'var(--color-jumbo-ink)' : 'var(--color-jumbo-yellow)'
+  const stroke = isSelected ? 'var(--color-jumbo-yellow)' : 'var(--color-jumbo-ink)'
+  const dot = isOpen ? 'var(--color-jumbo-open)' : 'var(--color-jumbo-closed)'
 
   return leaflet.divIcon({
     className: 'jumbo-map-pin',
@@ -33,7 +35,11 @@ export function createStorePinIcon(
   })
 }
 
-export function buildStorePopupHtml(pin: StoreMapPinItem, translate: TranslatorFn): string {
+export function createStorePopupElement(
+  pin: StoreMapPinItem,
+  translate: TranslatorFn,
+  onSelectStore: (storeId: string) => void,
+): HTMLDivElement {
   const summary = formatOpeningStatusSummary(
     {
       isOpen: pin.isOpen,
@@ -44,40 +50,33 @@ export function buildStorePopupHtml(pin: StoreMapPinItem, translate: TranslatorF
     translate,
   )
 
-  const badgeStyle =
-    summary.tone === 'open'
-      ? 'background:#E8F5EC;color:#146C2E;'
-      : summary.tone === 'closed'
-        ? 'background:#FEF2F2;color:#991B1B;'
-        : 'background:#F3F4F6;color:#525252;'
+  const root = document.createElement('div')
+  root.className = 'jumbo-map-popup'
 
-  return `
-    <div style="min-width:210px;max-width:260px;">
-      <p style="margin:0 0 4px;font-weight:800;font-size:14px;color:#1A1A1A;line-height:1.3;">
-        ${escapeHtml(pin.name)}
-      </p>
-      <p style="margin:0 0 8px;font-size:12px;color:#525252;line-height:1.4;">
-        ${escapeHtml(pin.formattedAddress)}
-      </p>
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px;">
-        <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;${badgeStyle}">
-          ${escapeHtml(summary.badgeLabel)}
-        </span>
-        ${
-          summary.detailLabel
-            ? `<span style="font-size:11px;font-weight:600;color:#525252;">${escapeHtml(summary.detailLabel)}</span>`
-            : ''
-        }
-      </div>
-      <button
-        type="button"
-        data-open-store-id="${escapeHtml(pin.storeId)}"
-        style="width:100%;cursor:pointer;border:none;border-radius:8px;background:#FDC513;color:#1A1A1A;font-weight:700;font-size:12px;padding:7px 10px;"
-      >
-        ${escapeHtml(translate('map.openDetails'))}
-      </button>
-    </div>
-  `
+  root.append(
+    createTextElement('p', 'jumbo-map-popup__title', pin.name),
+    createTextElement('p', 'jumbo-map-popup__address', pin.formattedAddress),
+  )
+
+  const statusRow = document.createElement('div')
+  statusRow.className = 'jumbo-map-popup__status'
+  statusRow.append(
+    createTextElement(
+      'span',
+      `jumbo-map-popup__badge jumbo-map-popup__badge--${summary.tone}`,
+      summary.badgeLabel,
+    ),
+  )
+  if (summary.detailLabel) {
+    statusRow.append(createTextElement('span', 'jumbo-map-popup__detail', summary.detailLabel))
+  }
+
+  const button = createTextElement('button', 'jumbo-map-popup__cta', translate('map.openDetails'))
+  button.type = 'button'
+  button.addEventListener('click', () => onSelectStore(pin.storeId))
+
+  root.append(statusRow, button)
+  return root
 }
 
 export function hasPinStatusChanged(prev: StoreMapPinItem, next: StoreMapPinItem): boolean {
