@@ -2,11 +2,6 @@ import type { GraphQLResolveInfo } from 'graphql';
 import type { GraphqlContext } from '../context.js';
 export type Maybe<T> = T | null;
 export type InputMaybe<T> = Maybe<T>;
-export type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
-export type MakeOptional<T, K extends keyof T> = Omit<T, K> & { [SubKey in K]?: Maybe<T[SubKey]> };
-export type MakeMaybe<T, K extends keyof T> = Omit<T, K> & { [SubKey in K]: Maybe<T[SubKey]> };
-export type MakeEmpty<T extends { [key: string]: unknown }, K extends keyof T> = { [_ in K]?: never };
-export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
 export type RequireFields<T, K extends keyof T> = Omit<T, K> & { [P in K]-?: NonNullable<T[P]> };
 /** All built-in and custom scalars, mapped to their actual values */
 export type Scalars = {
@@ -320,7 +315,7 @@ export type ReferenceResolver<TResult, TReference, TContext> = (
 export type ResolverWithResolve<TResult, TParent, TContext, TArgs> = {
   resolve: ResolverFn<TResult, TParent, TContext, TArgs>;
 };
-export type Resolver<TResult, TParent = {}, TContext = {}, TArgs = {}> = ResolverFn<TResult, TParent, TContext, TArgs> | ResolverWithResolve<TResult, TParent, TContext, TArgs>;
+export type Resolver<TResult, TParent = Record<PropertyKey, never>, TContext = Record<PropertyKey, never>, TArgs = Record<PropertyKey, never>> = ResolverFn<TResult, TParent, TContext, TArgs> | ResolverWithResolve<TResult, TParent, TContext, TArgs>;
 
 export type ResolverFn<TResult, TParent, TContext, TArgs> = (
   parent: TParent,
@@ -357,27 +352,39 @@ export type SubscriptionObject<TResult, TKey extends string, TParent, TContext, 
   | SubscriptionSubscriberObject<TResult, TKey, TParent, TContext, TArgs>
   | SubscriptionResolverObject<TResult, TParent, TContext, TArgs>;
 
-export type SubscriptionResolver<TResult, TKey extends string, TParent = {}, TContext = {}, TArgs = {}> =
+export type SubscriptionResolver<TResult, TKey extends string, TParent = Record<PropertyKey, never>, TContext = Record<PropertyKey, never>, TArgs = Record<PropertyKey, never>> =
   | ((...args: any[]) => SubscriptionObject<TResult, TKey, TParent, TContext, TArgs>)
   | SubscriptionObject<TResult, TKey, TParent, TContext, TArgs>;
 
-export type TypeResolveFn<TTypes, TParent = {}, TContext = {}> = (
+export type TypeResolveFn<TTypes, TParent = Record<PropertyKey, never>, TContext = Record<PropertyKey, never>> = (
   parent: TParent,
   context: TContext,
   info: GraphQLResolveInfo
 ) => Maybe<TTypes> | Promise<Maybe<TTypes>>;
 
-export type IsTypeOfResolverFn<T = {}, TContext = {}> = (obj: T, context: TContext, info: GraphQLResolveInfo) => boolean | Promise<boolean>;
+export type IsTypeOfResolverFn<T = Record<PropertyKey, never>, TContext = Record<PropertyKey, never>> = (obj: T, context: TContext, info: GraphQLResolveInfo) => boolean | Promise<boolean>;
 
 export type NextResolverFn<T> = () => Promise<T>;
 
-export type DirectiveResolverFn<TResult = {}, TParent = {}, TContext = {}, TArgs = {}> = (
+export type DirectiveResolverFn<TResult = Record<PropertyKey, never>, TParent = Record<PropertyKey, never>, TContext = Record<PropertyKey, never>, TArgs = Record<PropertyKey, never>> = (
   next: NextResolverFn<TResult>,
   parent: TParent,
   args: TArgs,
   context: TContext,
   info: GraphQLResolveInfo
 ) => TResult | Promise<TResult>;
+
+/** Mapping of federation types */
+export type FederationTypes = ResolversObject<{
+  Store: Store;
+}>;
+
+/** Mapping of federation reference types */
+export type FederationReferenceTypes = ResolversObject<{
+  Store:
+    ( { __typename: 'Store' }
+    & GraphQLRecursivePick<FederationTypes['Store'], {"storeId":true}> );
+}>;
 
 
 
@@ -399,7 +406,7 @@ export type ResolversTypes = ResolversObject<{
   OpeningStatus: ResolverTypeWrapper<OpeningStatus>;
   ParkingType: ParkingType;
   PickUpType: PickUpType;
-  Query: ResolverTypeWrapper<{}>;
+  Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
   ID: ResolverTypeWrapper<Scalars['ID']['output']>;
   SearchSuggestion: ResolverTypeWrapper<SearchSuggestion>;
   Store: ResolverTypeWrapper<Store>;
@@ -429,10 +436,10 @@ export type ResolversParentTypes = ResolversObject<{
   Int: Scalars['Int']['output'];
   NextOpening: NextOpening;
   OpeningStatus: OpeningStatus;
-  Query: {};
+  Query: Record<PropertyKey, never>;
   ID: Scalars['ID']['output'];
   SearchSuggestion: SearchSuggestion;
-  Store: Store;
+  Store: Store | FederationReferenceTypes['Store'];
   StoreAddress: StoreAddress;
   StoreCommerce: StoreCommerce;
   StoreConnection: StoreConnection;
@@ -448,32 +455,27 @@ export type ResolversParentTypes = ResolversObject<{
 export type CommerceAvailabilityResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['CommerceAvailability'] = ResolversParentTypes['CommerceAvailability']> = ResolversObject<{
   endsOn?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   startsOn?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type CommerceChannelResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['CommerceChannel'] = ResolversParentTypes['CommerceChannel']> = ResolversObject<{
   availability?: Resolver<ResolversTypes['CommerceAvailability'], ParentType, ContextType>;
   available?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type DayOpeningHoursResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['DayOpeningHours'] = ResolversParentTypes['DayOpeningHours']> = ResolversObject<{
   closesAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   opensAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type GeoCoordinatesResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['GeoCoordinates'] = ResolversParentTypes['GeoCoordinates']> = ResolversObject<{
   latitude?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   longitude?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   wasNormalized?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type LocationTypeCountResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['LocationTypeCount'] = ResolversParentTypes['LocationTypeCount']> = ResolversObject<{
   count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   locationType?: Resolver<ResolversTypes['LocationType'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type NextOpeningResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['NextOpening'] = ResolversParentTypes['NextOpening']> = ResolversObject<{
@@ -482,7 +484,6 @@ export type NextOpeningResolvers<ContextType = GraphqlContext, ParentType extend
   instant?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   opensAt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   relation?: Resolver<ResolversTypes['OpeningRelation'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type OpeningStatusResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['OpeningStatus'] = ResolversParentTypes['OpeningStatus']> = ResolversObject<{
@@ -492,7 +493,6 @@ export type OpeningStatusResolvers<ContextType = GraphqlContext, ParentType exte
   isOpen?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   nextOpening?: Resolver<Maybe<ResolversTypes['NextOpening']>, ParentType, ContextType>;
   todayDay?: Resolver<ResolversTypes['DayOfWeek'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type QueryResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = ResolversObject<{
@@ -513,11 +513,10 @@ export type SearchSuggestionResolvers<ContextType = GraphqlContext, ParentType e
   matchCount?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   secondaryLabel?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   storeId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
-export type StoreResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['Store'] = ResolversParentTypes['Store']> = ResolversObject<{
-  __resolveReference?: ReferenceResolver<Maybe<ResolversTypes['Store']>, { __typename: 'Store' } & GraphQLRecursivePick<ParentType, {"storeId":true}>, ContextType>;
+export type StoreResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['Store'] = ResolversParentTypes['Store'], FederationReferenceType extends FederationReferenceTypes['Store'] = FederationReferenceTypes['Store']> = ResolversObject<{
+  __resolveReference?: ReferenceResolver<Maybe<ResolversTypes['Store']> | FederationReferenceType, FederationReferenceType, ContextType>;
   address?: Resolver<ResolversTypes['StoreAddress'], ParentType, ContextType>;
   commerce?: Resolver<ResolversTypes['StoreCommerce'], ParentType, ContextType>;
   complexNumber?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -528,7 +527,6 @@ export type StoreResolvers<ContextType = GraphqlContext, ParentType extends Reso
   openingStatus?: Resolver<ResolversTypes['OpeningStatus'], ParentType, ContextType>;
   storeId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   websiteUrl?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type StoreAddressResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreAddress'] = ResolversParentTypes['StoreAddress']> = ResolversObject<{
@@ -542,14 +540,12 @@ export type StoreAddressResolvers<ContextType = GraphqlContext, ParentType exten
   postalCode?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   state?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   street?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type StoreCommerceResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreCommerce'] = ResolversParentTypes['StoreCommerce']> = ResolversObject<{
   collection?: Resolver<ResolversTypes['CommerceChannel'], ParentType, ContextType>;
   homeDelivery?: Resolver<ResolversTypes['CommerceChannel'], ParentType, ContextType>;
   inStore?: Resolver<ResolversTypes['CommerceChannel'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type StoreConnectionResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreConnection'] = ResolversParentTypes['StoreConnection']> = ResolversObject<{
@@ -562,7 +558,6 @@ export type StoreConnectionResolvers<ContextType = GraphqlContext, ParentType ex
   scheduleVersion?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   totalCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   totalPages?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type StoreFacilitiesResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreFacilities'] = ResolversParentTypes['StoreFacilities']> = ResolversObject<{
@@ -580,7 +575,6 @@ export type StoreFacilitiesResolvers<ContextType = GraphqlContext, ParentType ex
   selfCheckout?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   selfScan?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   wifi?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type StoreFilterFacetsResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreFilterFacets'] = ResolversParentTypes['StoreFilterFacets']> = ResolversObject<{
@@ -589,7 +583,6 @@ export type StoreFilterFacetsResolvers<ContextType = GraphqlContext, ParentType 
   openNowCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   scheduleVersion?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   totalStores?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type StoreMapPinResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreMapPin'] = ResolversParentTypes['StoreMapPin']> = ResolversObject<{
@@ -605,20 +598,17 @@ export type StoreMapPinResolvers<ContextType = GraphqlContext, ParentType extend
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   nextOpening?: Resolver<Maybe<ResolversTypes['NextOpening']>, ParentType, ContextType>;
   storeId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type StoreOpeningIndexResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreOpeningIndex'] = ResolversParentTypes['StoreOpeningIndex']> = ResolversObject<{
   entries?: Resolver<Array<ResolversTypes['StoreOpeningIndexEntry']>, ParentType, ContextType>;
   scheduleVersion?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   serverTime?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type StoreOpeningIndexEntryResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['StoreOpeningIndexEntry'] = ResolversParentTypes['StoreOpeningIndexEntry']> = ResolversObject<{
   openingHours?: Resolver<ResolversTypes['WeeklyOpeningHours'], ParentType, ContextType>;
   storeId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type WeeklyOpeningHoursResolvers<ContextType = GraphqlContext, ParentType extends ResolversParentTypes['WeeklyOpeningHours'] = ResolversParentTypes['WeeklyOpeningHours']> = ResolversObject<{
@@ -629,7 +619,6 @@ export type WeeklyOpeningHoursResolvers<ContextType = GraphqlContext, ParentType
   thursday?: Resolver<Maybe<ResolversTypes['DayOpeningHours']>, ParentType, ContextType>;
   tuesday?: Resolver<Maybe<ResolversTypes['DayOpeningHours']>, ParentType, ContextType>;
   wednesday?: Resolver<Maybe<ResolversTypes['DayOpeningHours']>, ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
 export type Resolvers<ContextType = GraphqlContext> = ResolversObject<{

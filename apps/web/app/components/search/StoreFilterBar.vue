@@ -2,7 +2,9 @@
 import { RotateCcw, X } from 'lucide-vue-next'
 import type { BooleanFilterKey, StoreLocatorState } from '~/composables/useStoreFilters'
 import { QUICK_FILTERS } from '~/constants/storeFilters'
-import type { LocationType, LocationTypeCount } from '~/graphql/generated/graphql'
+import type { GetStoreFilterFacetsQuery, LocationType } from '~/graphql/generated/graphql'
+
+type LocationTypeCount = GetStoreFilterFacetsQuery['storeFilterFacets']['locationTypes'][number]
 
 defineProps<{
   state: StoreLocatorState

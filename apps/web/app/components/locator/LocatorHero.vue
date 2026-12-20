@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { BooleanFilterKey, StoreLocatorState } from '~/composables/useStoreFilters'
-import type { LocationType, LocationTypeCount } from '~/graphql/generated/graphql'
+import type { GetStoreFilterFacetsQuery, LocationType } from '~/graphql/generated/graphql'
+
+type LocationTypeCount = GetStoreFilterFacetsQuery['storeFilterFacets']['locationTypes'][number]
 
 defineProps<{
   searchDraft: string

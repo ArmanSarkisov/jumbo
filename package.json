@@ -26,12 +26,12 @@
     "docker:down": "docker compose down --timeout 15"
   },
   "devDependencies": {
-    "@eslint/js": "^9.22.0",
-    "@graphql-codegen/cli": "^5.0.5",
-    "@graphql-codegen/client-preset": "^4.7.0",
-    "@graphql-codegen/typescript": "^4.1.6",
-    "@graphql-codegen/typescript-resolvers": "^4.5.0",
-    "eslint": "^9.22.0",
+    "@eslint/js": "^10.0.1",
+    "@graphql-codegen/cli": "^8.0.0",
+    "@graphql-codegen/client-preset": "^7.0.1",
+    "@graphql-codegen/typescript": "^7.0.2",
+    "@graphql-codegen/typescript-resolvers": "^7.0.1",
+    "eslint": "^10.17.0",
     "eslint-plugin-vue": "^10.0.0",
     "globals": "^16.0.0",
     "graphql": "^16.10.0",
