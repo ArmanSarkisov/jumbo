@@ -19,7 +19,6 @@
     "test": "pnpm build:packages && pnpm --filter @jumbo/opening-hours test && pnpm --filter @jumbo/stores-subgraph test && pnpm --filter @jumbo/web test:unit",
     "test:coverage": "pnpm build:packages && pnpm --filter @jumbo/opening-hours test:coverage && pnpm --filter @jumbo/stores-subgraph test:coverage && pnpm --filter @jumbo/web test:unit",
     "test:e2e": "pnpm --filter @jumbo/web test:e2e",
-    "test:bdd": "pnpm --filter @jumbo/web test:bdd",
     "verify": "pnpm codegen:check && pnpm lint && pnpm typecheck && pnpm test",
     "smoke": "node scripts/smoke-test.mjs",
     "docker:up": "docker compose up --build -d",

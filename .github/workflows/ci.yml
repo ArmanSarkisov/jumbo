@@ -57,7 +57,7 @@ jobs:
         run: pnpm test:coverage
 
   e2e-and-a11y:
-    name: Build, Playwright E2E, Cucumber BDD & WCAG 2.1 AA Audit
+    name: Build, Playwright BDD E2E & WCAG 2.1 AA Audit
     runs-on: ubuntu-latest
     needs: [quality, unit-tests]
     timeout-minutes: 15
@@ -78,7 +78,7 @@ jobs:
       - name: Build subgraph and Nuxt web app
         run: pnpm build
 
-      - name: Start services and run smoke, Playwright E2E, Cucumber BDD & Axe tests
+      - name: Start services and run smoke, Playwright BDD E2E & Axe tests
         env:
           NUXT_GRAPHQL_ENDPOINT: http://127.0.0.1:4000/graphql
           E2E_BASE_URL: http://127.0.0.1:3000
@@ -103,7 +103,6 @@ jobs:
             --expected-revision "$BUILD_SHA"
 
           pnpm test:e2e
-          pnpm test:bdd
 
       - name: Upload Playwright report on failure
         if: failure()

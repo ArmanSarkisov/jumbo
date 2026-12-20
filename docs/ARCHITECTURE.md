@@ -184,19 +184,18 @@ The repository ships a complete **Build Once, Promote Many** delivery workflow (
 
 ---
 
-### ADR-12: E2E Testing Strategy (Playwright Specs + Lightweight Cucumber BDD)
+### ADR-12: E2E Testing Strategy (Unified `playwright-bdd` Gherkin Suite)
 
-We pair our existing **Playwright E2E specs** (`apps/web/tests/e2e/`) with a lean **Cucumber BDD suite** (`apps/web/tests/bdd/`) driven by standalone `@cucumber/cucumber` + Playwright Chromium (using Node 22's native TypeScript execution with zero extra build or codegen step).
+All E2E tests are authored as Gherkin `.feature` files under `apps/web/tests/e2e/features/` and compiled via **`playwright-bdd`** (`bddgen && playwright test`) into gitignored Playwright specs executed directly by Playwright Test. Unit and GraphQL integration tests remain in Vitest (`*.test.ts`).
 
-#### Clear Responsibility Boundary
-- **Cucumber BDD (`tests/bdd/`):** 5 plain-English Gherkin acceptance scenarios covering the core customer journeys from the assignment (paginated overview, closed next-opening message, autocomplete search & filter reset, store details & facilities modal, and EN/NL switching). Designed to stay readable by product managers, QA, and interviewers without Page Object Model boilerplate.
-- **Playwright specs (`tests/e2e/`):** Technical, white-box browser tests that do not fit natural Gherkin phrasing — virtual clock boundary testing (`page.clock`), GraphQL 502 error injection & retry recovery, BFF query allowlist security (`400`), SSR cookie persistence, mobile viewport checks, and automated Axe WCAG 2.1 AA audits.
+#### Clear Separation of Test Layers
+- **Unit & Integration Tests (Vitest `*.test.ts`):** Pure domain rules (`packages/opening-hours/tests/`), backend parsing/filtering/GraphQL server (`apps/stores-subgraph/tests/`), and frontend composables/utilities (`apps/web/tests/unit/`).
+- **Unified E2E Tests (`playwright-bdd` `*.feature`):** All 13 end-to-end scenarios organized into three feature files (`store-locator.feature`, `live-opening-status.feature`, `resilience-and-a11y.feature`) with strongly-typed Playwright fixtures (`apps/web/tests/e2e/steps/fixtures.ts`) encapsulating `page.clock`, `page.route`, and `@axe-core/playwright` audits.
 
 #### Alternatives Considered & Trade-Offs
 
 | Option | How It Works | Pros | Cons |
 |---|---|---|---|
-| **A. Playwright Specs + Standalone `@cucumber/cucumber`** *(Chosen)* | `@cucumber/cucumber` runs `.feature` files directly against a shared Playwright Chromium instance (`tests/bdd/steps/world.ts`), reusing the running servers in CI. | Standard Gherkin syntax; zero generated spec files; zero extra TS transpiler on Node 22; keeps technical tests cleanly separated from business acceptance scenarios. | Small browser-lifecycle hook (`world.ts`) to maintain; Cucumber runs do not automatically produce Playwright HTML trace bundles; slight intentional overlap on core happy paths. |
-| **B. `playwright-bdd` (Gherkin → Playwright spec compiler)** | Generates `.features-gen/*.spec.ts` files and executes them through Playwright Test. | Native Playwright parallelism, retries, and HTML trace viewer for BDD scenarios. | Adds a codegen step and generated test artifacts; couples Gherkin execution to a third-party compiler. |
-| **C. Playwright-Only (No Cucumber)** | All E2E tests live in `*.spec.ts`. | Lowest dependency count and single test runner. | Less readable as living acceptance documentation for non-engineering stakeholders. |
-| **D. Cucumber-Only (Migrate All E2E to Gherkin)** | Express every E2E test — including clock ticks, 502 route mocks, and Axe scans — as `.feature` scenarios. | Single E2E authoring style. | Forces awkward, overly technical Gherkin steps and adds step-definition indirection where direct Playwright code is clearer. |
+| **A. Unified `playwright-bdd` (`*.feature` → Playwright Test)** *(Chosen)* | `bddgen` compiles `.feature` files + TypeScript step definitions into gitignored `.features-gen/` specs executed by Playwright Test in a single `pnpm test:e2e` command. | Single E2E runner with native Playwright parallelism (4 workers), retries, screenshots, traces, and HTML reports; zero duplication between BDD and E2E; clean living documentation in Gherkin. | Adds `bddgen` pre-step and gitignored `.features-gen/` output directory. |
+| **B. Separate Playwright `.spec.ts` + Standalone `@cucumber/cucumber`** | Two runners (`playwright test` + `cucumber-js`) splitting business flows and technical tests. | Zero spec generation step. | Duplicates core happy paths across two suites and loses Playwright's native parallelism/traces for BDD runs. |
+| **C. Playwright `.spec.ts` Only (No Gherkin)** | All E2E tests authored directly in `*.spec.ts`. | Lowest dependency count. | Less readable as living acceptance specifications for non-engineering stakeholders. |

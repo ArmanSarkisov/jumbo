@@ -43,7 +43,7 @@ flowchart TD
   subgraph CIJobs["CI Validation Gates"]
     Q["quality\ncodegen:check, lint, typecheck"]
     U["unit-tests\nVitest + coverage"]
-    E["e2e-and-a11y\nbuild, smoke, Playwright E2E,\nCucumber BDD, Axe WCAG 2.1 AA"]
+    E["e2e-and-a11y\nbuild, smoke, Playwright BDD E2E,\nAxe WCAG 2.1 AA"]
     D["docker-verify\nCompose & root Dockerfile build,\nboot, smoke, graceful shutdown"]
     Q --> E
     U --> E

@@ -62,9 +62,9 @@ This runs both `@jumbo/stores-subgraph` (`:4000`) and `@jumbo/web` (`:3000`) in 
 | **Could** | Extra JSON data (facilities & commerce) | Highlight chips on cards + native accessible detail dialog with 7-day opening hours table, all 14 facility attributes, and commerce channels |
 | **Could** | Internationalization & localization | `@nuxtjs/i18n` (`strategy: 'prefix'`) with explicit URL locales (`/en-NL` default, `/nl-NL` Dutch) preserving query filters on switch |
 | **Could** | Error & loading states | Skeleton cards, empty state with filter reset, and alert banner with Retry action |
-| **Could** | Automated E2E tests | Playwright technical E2E + Axe WCAG 2.1 AA suite **plus** lightweight Cucumber BDD Gherkin scenarios (`pnpm test:bdd`) covering core customer journeys |
+| **Could** | Automated E2E tests | Unified Playwright BDD E2E & WCAG 2.1 AA Axe suite (`playwright-bdd` compiling `.feature` Gherkin scenarios into native Playwright Test runs via `pnpm test:e2e`) |
 | **Bonus 1** | Federated GraphQL server | Standalone Node `@apollo/subgraph` + `graphql-yoga` Federation v2 subgraph (`@key(fields: "storeId")`, `_service { sdl }`, `_entities`) consumed via thin Nuxt BFF proxy `/api/graphql` |
-| **Bonus 2** | GitHub Actions CI/CD | `.github/workflows/ci.yml` (codegen parity, ESLint, TypeScript, Vitest + coverage, production build, Playwright E2E + Cucumber BDD + Axe a11y, Compose & root container runtime smoke checks) + `.github/workflows/cd.yml` (immutable GHCR image delivery, `:production` manifest promotion, pluggable deploy hooks, rollback without rebuild, post-deploy smoke verification) |
+| **Bonus 2** | GitHub Actions CI/CD | `.github/workflows/ci.yml` (codegen parity, ESLint, TypeScript, Vitest + coverage, production build, Playwright BDD E2E + Axe a11y, Compose & root container runtime smoke checks) + `.github/workflows/cd.yml` (immutable GHCR image delivery, `:production` manifest promotion, pluggable deploy hooks, rollback without rebuild, post-deploy smoke verification) |
 
 ---
 
@@ -102,8 +102,7 @@ pnpm test            # Run Vitest unit & GraphQL integration tests
 pnpm test:coverage   # Run tests with v8 coverage report
 pnpm build           # Production build for all packages & apps
 pnpm smoke           # Run live health, readiness, SSR & GraphQL BFF smoke checks
-pnpm test:e2e        # Run Playwright E2E & WCAG 2.1 AA Axe audit (requires running servers)
-pnpm test:bdd        # Run Cucumber BDD Gherkin acceptance scenarios (requires running servers)
+pnpm test:e2e        # Run unified Playwright BDD (.feature) E2E & WCAG 2.1 AA Axe audit (requires running servers)
 pnpm docker:up       # Build and start isolated multi-container Docker Compose stack
 pnpm docker:down     # Gracefully stop Docker Compose stack
 ```
