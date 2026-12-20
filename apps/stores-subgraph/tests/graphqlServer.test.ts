@@ -4,11 +4,15 @@ import { computeOpenStoreIds } from '@jumbo/opening-hours'
 import { describe, expect, it } from 'vitest'
 import {
   SERVER_HTTP_TIMEOUTS,
+  SERVER_LIMITS,
   parsePort,
   resolveCorsConfig,
+  resolveDisableFieldSuggestions,
+  resolveDisableIntrospection,
   resolveEnableGraphiql,
 } from '../src/config.js'
 import { loadDefaultStoreRepository } from '../src/domain/repository.js'
+import { stripFieldSuggestions } from '../src/graphql/security.js'
 import { createSubgraphHttpServer, createSubgraphYoga } from '../src/graphql/server.js'
 
 const FIXED_NOW = new Date('2026-01-12T11:00:00.000Z') // Monday 12:00 CET
@@ -39,13 +43,14 @@ async function invokeHttpHandler(
   server: ReturnType<typeof createSubgraphHttpServer>,
   method: string,
   url: string,
+  extraHeaders: Record<string, string> = {},
 ): Promise<{ statusCode: number; headers: Record<string, string | number | string[]>; body: string }> {
   return new Promise((resolve) => {
     const reqStream = new PassThrough()
     const req = Object.assign(reqStream, {
       method,
       url,
-      headers: { host: 'localhost:4000' },
+      headers: { host: 'localhost:4000', ...extraHeaders },
       socket: { remoteAddress: '127.0.0.1' },
     }) as unknown as IncomingMessage
 
@@ -483,6 +488,18 @@ describe('Subgraph HTTP server, /health endpoint, and configuration helpers', ()
     expect(resolveEnableGraphiql('false', 'development')).toBe(false)
     expect(() => resolveEnableGraphiql('maybe', 'production')).toThrow(/Invalid ENABLE_GRAPHIQL/)
 
+    expect(resolveDisableIntrospection(undefined, 'development')).toBe(false)
+    expect(resolveDisableIntrospection(undefined, 'production')).toBe(true)
+    expect(resolveDisableIntrospection('false', 'production')).toBe(false)
+    expect(resolveDisableIntrospection('true', 'development')).toBe(true)
+    expect(() => resolveDisableIntrospection('invalid', 'production')).toThrow(
+      /Invalid DISABLE_INTROSPECTION/,
+    )
+
+    expect(resolveDisableFieldSuggestions(undefined, 'development')).toBe(false)
+    expect(resolveDisableFieldSuggestions(undefined, 'production')).toBe(true)
+    expect(resolveDisableFieldSuggestions('false', 'production')).toBe(false)
+
     expect(resolveCorsConfig(undefined, 'development')).toEqual({
       origin: '*',
       methods: ['GET', 'POST', 'OPTIONS'],
@@ -517,6 +534,10 @@ describe('Subgraph HTTP server, /health endpoint, and configuration helpers', ()
 
     const getHealth = await invokeHttpHandler(server, 'GET', '/health')
     expect(getHealth.statusCode).toBe(200)
+    expect(getHealth.headers['x-content-type-options']).toBe('nosniff')
+    expect(getHealth.headers['x-frame-options']).toBe('DENY')
+    expect(getHealth.headers['referrer-policy']).toBe('no-referrer')
+    expect(getHealth.headers['cache-control']).toBe('no-store')
     expect(JSON.parse(getHealth.body)).toEqual({
       status: 'ok',
       service: 'jumbo-stores-subgraph',
@@ -535,5 +556,181 @@ describe('Subgraph HTTP server, /health endpoint, and configuration helpers', ()
     const postHealth = await invokeHttpHandler(server, 'POST', '/health')
     expect(postHealth.statusCode).toBe(405)
     expect(postHealth.headers.allow).toBe('GET, HEAD')
+
+    const oversizedRequest = await invokeHttpHandler(server, 'POST', '/graphql', {
+      'content-length': String(SERVER_LIMITS.maxBodyBytes + 1),
+    })
+    expect(oversizedRequest.statusCode).toBe(413)
+    expect(JSON.parse(oversizedRequest.body).errors[0]?.extensions?.code).toBe('PAYLOAD_TOO_LARGE')
+  })
+})
+
+describe('Subgraph OWASP / GraphQL security hardening', () => {
+  const hardenedYoga = createSubgraphYoga({
+    repository: repo,
+    getNow: () => FIXED_NOW,
+    enableGraphiql: false,
+    disableIntrospection: true,
+    disableFieldSuggestions: true,
+    maxBodyBytes: 1024,
+    cors: false,
+  })
+
+  async function postHardened(body: string | unknown, contentType = 'application/json') {
+    const rawBody = typeof body === 'string' ? body : JSON.stringify(body)
+    const response = await hardenedYoga.fetch('http://localhost:4000/graphql', {
+      method: 'POST',
+      headers: { 'content-type': contentType },
+      body: rawBody,
+    })
+    return {
+      status: response.status,
+      json: (await response.json()) as GraphqlResponse<Record<string, unknown>>,
+    }
+  }
+
+  it('disables schema introspection in production while preserving Federation _service SDL', async () => {
+    const introspect = await postHardened({
+      query: '{ __schema { queryType { name } } }',
+    })
+    expect(introspect.json.data).toBeUndefined()
+    expect(introspect.json.errors?.[0]?.message).toMatch(/introspection/i)
+
+    const sdl = await postHardened({
+      query: '{ _service { sdl } }',
+    })
+    expect(sdl.json.errors).toBeUndefined()
+    expect((sdl.json.data?._service as { sdl: string }).sdl).toContain('@key(fields: "storeId")')
+  })
+
+  it('strips Did you mean field suggestions when disableFieldSuggestions is enabled', async () => {
+    expect(
+      stripFieldSuggestions('Cannot query field "serverTim" on type "Query". Did you mean "serverTime"?'),
+    ).toBe('Cannot query field "serverTim" on type "Query".')
+
+    const res = await postHardened({ query: '{ serverTim }' })
+    expect(res.json.errors).toHaveLength(1)
+    expect(res.json.errors?.[0]?.message).toContain('Cannot query field "serverTim"')
+    expect(res.json.errors?.[0]?.message).not.toContain('Did you mean')
+  })
+
+  it('rejects HTTP array batching, alias amplification, root-field amplification, and oversized _entities batches', async () => {
+    // 1. Array batching disabled by default in Yoga
+    const batched = await postHardened([
+      { query: '{ serverTime }' },
+      { query: '{ serverTime }' },
+    ])
+    expect(batched.status).toBe(400)
+
+    // 2. Alias amplification (> SERVER_LIMITS.maxAliases)
+    const tooManyAliases = Array.from(
+      { length: SERVER_LIMITS.maxAliases + 1 },
+      (_, i) => `a${i}: serverTime`,
+    ).join(' ')
+    const aliasRes = await postHardened({ query: `{ ${tooManyAliases} }` })
+    expect(aliasRes.json.errors?.[0]?.message).toMatch(/maximum allowed aliases/i)
+
+    // 3. Root-field amplification (> SERVER_LIMITS.maxRootFields)
+    const tooManyRoots = Array.from(
+      { length: SERVER_LIMITS.maxRootFields + 1 },
+      () => 'serverTime',
+    ).join(' ')
+    const rootsRes = await postHardened({ query: `{ ${tooManyRoots} }` })
+    expect(rootsRes.json.errors?.[0]?.message).toMatch(/maximum allowed root fields/i)
+
+    // 4. Oversized _entities representations via variables
+    const largeRepsYoga = createSubgraphYoga({
+      repository: repo,
+      getNow: () => FIXED_NOW,
+      disableIntrospection: true,
+      disableFieldSuggestions: true,
+    })
+    const tooManyReps = Array.from(
+      { length: SERVER_LIMITS.maxEntityRepresentations + 1 },
+      () => ({ __typename: 'Store', storeId: '3126' }),
+    )
+    const repsResponse = await largeRepsYoga.fetch('http://localhost:4000/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        query: 'query($representations: [_Any!]!) { _entities(representations: $representations) { ... on Store { storeId } } }',
+        variables: { representations: tooManyReps },
+      }),
+    })
+    const repsJson = (await repsResponse.json()) as GraphqlResponse<unknown>
+    expect(repsJson.errors?.[0]?.message).toMatch(/representations exceeds maximum allowed count/i)
+
+    // 5. Depth limit & inline literal _entities representations cap end-to-end through Yoga
+    const strictYoga = createSubgraphYoga({
+      repository: repo,
+      getNow: () => FIXED_NOW,
+      maxQueryDepth: 2,
+      maxEntityRepresentations: 2,
+    })
+    const deepResponse = await strictYoga.fetch('http://localhost:4000/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '{ stores { items { address { city } } } }' }),
+    })
+    const deepJson = (await deepResponse.json()) as GraphqlResponse<unknown>
+    expect(deepJson.errors?.some((e) => /maximum allowed depth/i.test(e.message))).toBe(true)
+
+    const inlineRepsResponse = await strictYoga.fetch('http://localhost:4000/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        query:
+          '{ _entities(representations: [{ __typename: "Store", storeId: "1" }, { __typename: "Store", storeId: "2" }, { __typename: "Store", storeId: "3" }]) { ... on Store { storeId } } }',
+      }),
+    })
+    const inlineRepsJson = (await inlineRepsResponse.json()) as GraphqlResponse<unknown>
+    expect(
+      inlineRepsJson.errors?.some((e) => /representations exceeds maximum allowed count/i.test(e.message)),
+    ).toBe(true)
+  })
+
+  it('rejects oversized POST request bodies with 413 Payload Too Large and invalid JSON with 400', async () => {
+    const oversized = await postHardened({
+      query: '{ serverTime }',
+      padding: 'x'.repeat(1200),
+    })
+    expect(oversized.status).toBe(413)
+    expect(oversized.json.errors?.[0]?.extensions?.code).toBe('PAYLOAD_TOO_LARGE')
+
+    const malformed = await postHardened('{not-json')
+    expect(malformed.status).toBe(400)
+  })
+
+  it('rejects overly long filter.query, filter.city, storeId, locationTypes, and storeSuggestions inputs with BAD_USER_INPUT', async () => {
+    const longQuery = 'a'.repeat(SERVER_LIMITS.maxQueryLength + 1)
+    const queryRes = await executeGraphql(
+      `query($q: String) { stores(filter: { query: $q }) { totalCount } }`,
+      { q: longQuery },
+    )
+    expect(queryRes.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT')
+
+    const suggestionsRes = await executeGraphql(
+      `query($q: String!) { storeSuggestions(query: $q) { id } }`,
+      { q: longQuery },
+    )
+    expect(suggestionsRes.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT')
+
+    const cityRes = await executeGraphql(
+      `query($c: String) { storeMapPins(filter: { city: $c }) { storeId } }`,
+      { c: 'c'.repeat(SERVER_LIMITS.maxCityLength + 1) },
+    )
+    expect(cityRes.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT')
+
+    const storeIdRes = await executeGraphql(
+      `query($id: ID!) { store(storeId: $id) { storeId } }`,
+      { id: '1'.repeat(SERVER_LIMITS.maxStoreIdLength + 1) },
+    )
+    expect(storeIdRes.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT')
+
+    const typesRes = await executeGraphql(
+      `query($types: [LocationType!]) { stores(filter: { locationTypes: $types }) { totalCount } }`,
+      { types: Array.from({ length: SERVER_LIMITS.maxLocationTypes + 1 }, () => 'SUPERMARKET') },
+    )
+    expect(typesRes.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT')
   })
 })

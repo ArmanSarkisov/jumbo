@@ -11,11 +11,12 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      - "${SUBGRAPH_HOST_PORT:-4000}:4000"
+      - "127.0.0.1:${SUBGRAPH_HOST_PORT:-4000}:4000"
     environment:
       PORT: "4000"
       HOST: "0.0.0.0"
       ENABLE_GRAPHIQL: "${ENABLE_GRAPHIQL:-true}"
+      DISABLE_INTROSPECTION: "${DISABLE_INTROSPECTION:-false}"
       CORS_ORIGIN: "${CORS_ORIGIN:-*}"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:4000/health || exit 1"]

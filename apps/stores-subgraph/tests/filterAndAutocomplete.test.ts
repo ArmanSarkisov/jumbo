@@ -141,11 +141,15 @@ describe('store filtering, pagination & autocomplete', () => {
     expect(singleSuggestion[0]?.kind).toBe('CITY')
     expect(singleSuggestion[0]?.id).toBe('city:eindhoven')
 
-    // prepareSearchQuery matches string overload identically
+    // prepareSearchQuery matches string overload identically and caps token count
     const sampleStore = repo.getById('3126')!
     const prepared = prepareSearchQuery('  Eindhoven 5628 AJ ')
     expect(scoreStoreSearchMatch(sampleStore, prepared)).toBe(
       scoreStoreSearchMatch(sampleStore, '  Eindhoven 5628 AJ '),
     )
+    const cappedTokens = prepareSearchQuery(
+      Array.from({ length: 30 }, (_, i) => `tok${i}`).join(' '),
+    )
+    expect(cappedTokens.tokens).toHaveLength(12)
   })
 })

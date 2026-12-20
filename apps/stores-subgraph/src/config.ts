@@ -8,6 +8,23 @@ export const SERVER_HTTP_TIMEOUTS = {
 } as const
 
 /**
+ * Defensive GraphQL and HTTP limits protecting the subgraph against
+ * query amplification, oversized payloads, and search-token CPU exhaustion.
+ */
+export const SERVER_LIMITS = {
+  maxBodyBytes: 65_536,
+  maxQueryDepth: 8,
+  maxAliases: 15,
+  maxRootFields: 20,
+  maxEntityRepresentations: 100,
+  maxQueryLength: 200,
+  maxQueryTokens: 12,
+  maxCityLength: 100,
+  maxStoreIdLength: 64,
+  maxLocationTypes: 10,
+} as const
+
+/**
  * Validates and parses a TCP port string (`1..65535`). Falls back to `defaultPort`
  * only when `rawPort` is `undefined`; empty strings and non-integer values fail fast.
  */
@@ -29,6 +46,20 @@ export function parsePort(
   return parsed
 }
 
+function parseBooleanEnv(
+  envName: string,
+  envValue: string | undefined,
+  fallback: boolean,
+): boolean {
+  if (envValue !== undefined && envValue.trim() !== '') {
+    const normalized = envValue.trim().toLowerCase()
+    if (normalized === 'true' || normalized === '1') return true
+    if (normalized === 'false' || normalized === '0') return false
+    throw new Error(`Invalid ${envName} "${envValue}": expected "true" or "false".`)
+  }
+  return fallback
+}
+
 /**
  * Resolves whether GraphiQL / landing page should be enabled.
  * Defaults to `true` outside production and `false` in production unless overridden via `ENABLE_GRAPHIQL`.
@@ -37,13 +68,31 @@ export function resolveEnableGraphiql(
   envValue: string | undefined = process.env.ENABLE_GRAPHIQL,
   nodeEnv: string | undefined = process.env.NODE_ENV,
 ): boolean {
-  if (envValue !== undefined && envValue.trim() !== '') {
-    const normalized = envValue.trim().toLowerCase()
-    if (normalized === 'true' || normalized === '1') return true
-    if (normalized === 'false' || normalized === '0') return false
-    throw new Error(`Invalid ENABLE_GRAPHIQL "${envValue}": expected "true" or "false".`)
-  }
-  return nodeEnv !== 'production'
+  return parseBooleanEnv('ENABLE_GRAPHIQL', envValue, nodeEnv !== 'production')
+}
+
+/**
+ * Resolves whether GraphQL schema introspection (`__schema`, `__type`) should be disabled.
+ * Defaults to disabled (`true`) in production and enabled (`false`) in development/test
+ * unless overridden via `DISABLE_INTROSPECTION`.
+ */
+export function resolveDisableIntrospection(
+  envValue: string | undefined = process.env.DISABLE_INTROSPECTION,
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): boolean {
+  return parseBooleanEnv('DISABLE_INTROSPECTION', envValue, nodeEnv === 'production')
+}
+
+/**
+ * Resolves whether GraphQL "Did you mean ...?" field suggestions should be stripped from
+ * validation errors. Defaults to stripped (`true`) in production unless overridden via
+ * `DISABLE_FIELD_SUGGESTIONS`.
+ */
+export function resolveDisableFieldSuggestions(
+  envValue: string | undefined = process.env.DISABLE_FIELD_SUGGESTIONS,
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): boolean {
+  return parseBooleanEnv('DISABLE_FIELD_SUGGESTIONS', envValue, nodeEnv === 'production')
 }
 
 /**

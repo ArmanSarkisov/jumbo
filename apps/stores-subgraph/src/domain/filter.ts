@@ -9,6 +9,7 @@ import type {
 const DEFAULT_PAGE = 1
 const DEFAULT_PAGE_SIZE = 12
 const MAX_PAGE_SIZE = 100
+const MAX_SEARCH_TOKENS = 12
 
 export interface PreparedSearchQuery {
   normalized: string
@@ -19,6 +20,7 @@ export interface PreparedSearchQuery {
 /**
  * Normalizes and tokenizes a raw search query once so it can be reused across
  * all stores without repeating Unicode NFD normalization and regex work.
+ * Caps tokens to prevent worst-case CPU amplification on abusive multi-word inputs.
  */
 export function prepareSearchQuery(rawQuery: string): PreparedSearchQuery {
   const normalized = normalizeSearchText(rawQuery)
@@ -28,7 +30,7 @@ export function prepareSearchQuery(rawQuery: string): PreparedSearchQuery {
   return {
     normalized,
     compact: normalized.replace(/\s+/g, ''),
-    tokens: normalized.split(' ').filter(Boolean),
+    tokens: normalized.split(' ').filter(Boolean).slice(0, MAX_SEARCH_TOKENS),
   }
 }
 

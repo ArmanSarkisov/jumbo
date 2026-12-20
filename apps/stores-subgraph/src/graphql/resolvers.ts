@@ -1,4 +1,5 @@
 import { createGraphQLError } from 'graphql-yoga'
+import { SERVER_LIMITS } from '../config.js'
 import { getAutocompleteSuggestions } from '../domain/autocomplete.js'
 import { filterStores, paginateStores } from '../domain/filter.js'
 import {
@@ -11,9 +12,31 @@ import type {
   NextOpening as GraphqlNextOpening,
   Resolvers,
   Store,
+  StoreFilterInput,
   StoreMapPin,
   WeeklyOpeningHours as GraphqlWeeklyOpeningHours,
 } from './generated/resolvers-types.js'
+
+function assertMaxLength(value: string | null | undefined, maxLength: number, fieldName: string) {
+  if (value && value.length > maxLength) {
+    throw createGraphQLError(
+      `Argument "${fieldName}" exceeds maximum allowed length (${maxLength} characters).`,
+      { extensions: { code: 'BAD_USER_INPUT' } },
+    )
+  }
+}
+
+function validateFilterInput(filter: StoreFilterInput | null | undefined) {
+  if (!filter) return
+  assertMaxLength(filter.query, SERVER_LIMITS.maxQueryLength, 'filter.query')
+  assertMaxLength(filter.city, SERVER_LIMITS.maxCityLength, 'filter.city')
+  if (filter.locationTypes && filter.locationTypes.length > SERVER_LIMITS.maxLocationTypes) {
+    throw createGraphQLError(
+      `Argument "filter.locationTypes" exceeds maximum allowed entries (${SERVER_LIMITS.maxLocationTypes}).`,
+      { extensions: { code: 'BAD_USER_INPUT' } },
+    )
+  }
+}
 
 function resolveQueryEvaluationDate(
   at: string | null | undefined,
@@ -96,6 +119,7 @@ function toGraphqlStore(store: ParsedStore, evaluator: OpeningStatusEvaluator): 
 export const resolvers: Resolvers = {
   Query: {
     stores(_parent, args, context) {
+      validateFilterInput(args.filter)
       const evalDate = resolveQueryEvaluationDate(args.at, context.evaluationDate)
       const filtered = filterStores(context.repository.getAll(), args.filter, evalDate)
       const paginated = paginateStores(filtered, args.page, args.pageSize)
@@ -110,6 +134,7 @@ export const resolvers: Resolvers = {
     },
 
     store(_parent, args, context) {
+      assertMaxLength(args.storeId, SERVER_LIMITS.maxStoreIdLength, 'storeId')
       const evalDate = resolveQueryEvaluationDate(args.at, context.evaluationDate)
       const found = context.repository.getById(args.storeId)
       if (!found) return null
@@ -118,6 +143,7 @@ export const resolvers: Resolvers = {
     },
 
     storeSuggestions(_parent, args, context) {
+      assertMaxLength(args.query, SERVER_LIMITS.maxQueryLength, 'query')
       return getAutocompleteSuggestions(
         context.repository.getAll(),
         args.query,
@@ -126,6 +152,7 @@ export const resolvers: Resolvers = {
     },
 
     storeMapPins(_parent, args, context) {
+      validateFilterInput(args.filter)
       const evalDate = resolveQueryEvaluationDate(args.at, context.evaluationDate)
       const filterOpenNow = Boolean(args.filter?.openNow)
       const preFilter =

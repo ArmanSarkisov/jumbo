@@ -1,33 +1,14 @@
-import {
-  GetStoreByIdDocument,
-  GetStoreFilterFacetsDocument,
-  GetStoreMapPinsDocument,
-  GetStoreOpeningIndexDocument,
-  GetStoreSuggestionsDocument,
-  GetStoresDocument,
-} from '../../app/graphql/generated/graphql'
-
-const ALLOWED_QUERIES = new Set<string>([
-  GetStoresDocument.toString(),
-  GetStoreFilterFacetsDocument.toString(),
-  GetStoreByIdDocument.toString(),
-  GetStoreSuggestionsDocument.toString(),
-  GetStoreMapPinsDocument.toString(),
-  GetStoreOpeningIndexDocument.toString(),
-])
+import { validateGraphqlBffPayload } from '../utils/graphqlRequestValidation'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const body = await readBody<{
-    query?: string
-    variables?: Record<string, unknown>
-    operationName?: string
-  }>(event)
+  const body = await readBody<unknown>(event)
 
-  if (!body || typeof body.query !== 'string' || !ALLOWED_QUERIES.has(body.query)) {
+  const validation = validateGraphqlBffPayload(body)
+  if (!validation.ok) {
     throw createError({
-      statusCode: 400,
-      statusMessage: 'Unsupported GraphQL operation',
+      statusCode: validation.statusCode,
+      statusMessage: validation.message,
     })
   }
 
@@ -38,11 +19,7 @@ export default defineEventHandler(async (event) => {
         'content-type': 'application/json',
         accept: 'application/json',
       },
-      body: JSON.stringify({
-        query: body.query,
-        variables: body.variables ?? {},
-        operationName: body.operationName,
-      }),
+      body: JSON.stringify(validation.value),
       timeout: 10000,
       ignoreResponseError: true,
     })

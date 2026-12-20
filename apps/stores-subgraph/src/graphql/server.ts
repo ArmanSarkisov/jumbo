@@ -7,18 +7,27 @@ import { parse } from 'graphql'
 import { createYoga, type YogaServerOptions } from 'graphql-yoga'
 import {
   SERVER_HTTP_TIMEOUTS,
+  SERVER_LIMITS,
   resolveCorsConfig,
+  resolveDisableFieldSuggestions,
+  resolveDisableIntrospection,
   resolveEnableGraphiql,
 } from '../config.js'
 import { loadDefaultStoreRepository, type StoreRepository } from '../domain/repository.js'
 import type { GraphqlContext } from './context.js'
 import { resolvers } from './resolvers.js'
+import { createSubgraphSecurityPlugin } from './security.js'
 
 export interface SubgraphAppOptions {
   repository?: StoreRepository
   getNow?: () => Date
   graphqlEndpoint?: string
   enableGraphiql?: boolean
+  disableIntrospection?: boolean
+  disableFieldSuggestions?: boolean
+  maxBodyBytes?: number
+  maxQueryDepth?: number
+  maxEntityRepresentations?: number
   cors?: YogaServerOptions<object, GraphqlContext>['cors']
 }
 
@@ -42,6 +51,10 @@ export function createSubgraphYoga(options: SubgraphAppOptions = {}) {
   const getNow = options.getNow ?? (() => new Date())
   const schema = createSubgraphSchema()
   const enableGraphiql = options.enableGraphiql ?? resolveEnableGraphiql()
+  const disableIntrospection =
+    options.disableIntrospection ?? resolveDisableIntrospection()
+  const disableFieldSuggestions =
+    options.disableFieldSuggestions ?? resolveDisableFieldSuggestions()
   const cors = options.cors !== undefined ? options.cors : resolveCorsConfig()
 
   return createYoga({
@@ -50,6 +63,15 @@ export function createSubgraphYoga(options: SubgraphAppOptions = {}) {
     graphiql: enableGraphiql,
     landingPage: enableGraphiql,
     cors,
+    plugins: [
+      createSubgraphSecurityPlugin({
+        disableIntrospection,
+        disableFieldSuggestions,
+        maxBodyBytes: options.maxBodyBytes,
+        maxQueryDepth: options.maxQueryDepth,
+        maxEntityRepresentations: options.maxEntityRepresentations,
+      }),
+    ],
     context: (): GraphqlContext => ({
       repository,
       evaluationDate: getNow(),
@@ -60,8 +82,13 @@ export function createSubgraphYoga(options: SubgraphAppOptions = {}) {
 export function createSubgraphHttpServer(options: SubgraphAppOptions = {}): Server {
   const repository = options.repository ?? loadDefaultStoreRepository()
   const yoga = createSubgraphYoga({ ...options, repository })
+  const maxBodyBytes = options.maxBodyBytes ?? SERVER_LIMITS.maxBodyBytes
 
   const server = createServer((req, res) => {
+    res.setHeader('x-content-type-options', 'nosniff')
+    res.setHeader('x-frame-options', 'DENY')
+    res.setHeader('referrer-policy', 'no-referrer')
+
     const rawUrl = req.url ?? '/'
     const queryIndex = rawUrl.indexOf('?')
     const pathname = queryIndex === -1 ? rawUrl : rawUrl.slice(0, queryIndex)
@@ -69,6 +96,7 @@ export function createSubgraphHttpServer(options: SubgraphAppOptions = {}): Serv
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, {
           allow: 'GET, HEAD',
+          'cache-control': 'no-store',
           'content-type': 'application/json',
         })
         res.end(JSON.stringify({ error: 'Method Not Allowed' }))
@@ -80,16 +108,31 @@ export function createSubgraphHttpServer(options: SubgraphAppOptions = {}): Serv
         storeCount: repository.getAll().length,
         scheduleVersion: repository.scheduleVersion,
       })
-      const headers: Record<string, string | number> = {
+      res.writeHead(200, {
+        'cache-control': 'no-store',
         'content-type': 'application/json',
         'content-length': Buffer.byteLength(payload),
-        'cache-control': 'no-store',
-      }
-      if (process.env.BUILD_SHA) {
-        headers['x-app-revision'] = process.env.BUILD_SHA
-      }
-      res.writeHead(200, headers)
+      })
       res.end(req.method === 'HEAD' ? undefined : payload)
+      return
+    }
+
+    const contentLength = Number(req.headers['content-length'])
+    if (Number.isFinite(contentLength) && contentLength > maxBodyBytes) {
+      const payload = JSON.stringify({
+        errors: [
+          {
+            message: `Request body exceeds maximum allowed size (${maxBodyBytes} bytes).`,
+            extensions: { code: 'PAYLOAD_TOO_LARGE' },
+          },
+        ],
+      })
+      res.writeHead(413, {
+        'cache-control': 'no-store',
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(payload),
+      })
+      res.end(payload)
       return
     }
 
