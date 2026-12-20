@@ -18,7 +18,7 @@
     "@nuxtjs/i18n": "^10.8.0",
     "@tailwindcss/vite": "^4.3.5",
     "leaflet": "^1.9.4",
-    "leaflet.markercluster": "^1.5.3",
+    "leaflet.markercluster": "^2.0.0",
     "lucide-vue-next": "^1.0.0",
     "nuxt": "^4.7.1",
     "reka-ui": "^2.12.0",
