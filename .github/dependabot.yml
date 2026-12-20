@@ -35,6 +35,14 @@ updates:
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
+      # Stay on graphql-yoga v5 (stable, supports graphql@17); v6 has breaking API changes.
+      - dependency-name: graphql-yoga
+        update-types:
+          - version-update:semver-major
+      # Stay on leaflet.markercluster v1 with leaflet@1.9; v2 changes ESM/TypeScript exports.
+      - dependency-name: leaflet.markercluster
+        update-types:
+          - version-update:semver-major
     groups:
       vitest:
         patterns:
