@@ -26,7 +26,7 @@
     "docker:down": "docker compose down --timeout 15"
   },
   "devDependencies": {
-    "@eslint/js": "^9.22.0",
+    "@eslint/js": "^10.0.1",
     "@graphql-codegen/cli": "^5.0.5",
     "@graphql-codegen/client-preset": "^4.7.0",
     "@graphql-codegen/typescript": "^4.1.6",
