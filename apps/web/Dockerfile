@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM node:22-alpine AS base
+FROM node:25-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PNPM_STORE_DIR="/pnpm/store"
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
@@ -24,7 +24,7 @@ COPY apps/web ./apps/web
 RUN pnpm --filter @jumbo/opening-hours build
 RUN pnpm --filter @jumbo/web build
 
-FROM node:22-alpine AS runner
+FROM node:25-alpine AS runner
 ARG APP_VERSION=1.0.0
 ARG BUILD_SHA=dev
 ARG BUILD_DATE=""

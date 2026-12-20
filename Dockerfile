@@ -6,7 +6,7 @@
 # For isolated multi-container deployment (one process per container), use:
 #   docker compose up --build
 
-FROM node:22-alpine AS base
+FROM node:25-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PNPM_STORE_DIR="/pnpm/store"
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
@@ -32,7 +32,7 @@ RUN pnpm build
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
   pnpm --filter @jumbo/stores-subgraph --prod deploy --legacy /prod/stores-subgraph
 
-FROM node:22-alpine AS runner
+FROM node:25-alpine AS runner
 ARG APP_VERSION=1.0.0
 ARG BUILD_SHA=dev
 ARG BUILD_DATE=""
