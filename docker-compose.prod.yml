@@ -1,0 +1,57 @@
+# Production Compose stack using immutable GHCR images (Build Once, Promote Many).
+#
+# Deploy a specific verified commit:
+#   IMAGE_REPO_OWNER=<github-owner> IMAGE_TAG=sha-<7char> \
+#     docker compose -f docker-compose.prod.yml pull && \
+#   IMAGE_REPO_OWNER=<github-owner> IMAGE_TAG=sha-<7char> \
+#     docker compose -f docker-compose.prod.yml up -d
+#
+# Rollback to a previous verified commit:
+#   IMAGE_REPO_OWNER=<github-owner> IMAGE_TAG=sha-<previous-7char> \
+#     docker compose -f docker-compose.prod.yml up -d
+
+services:
+  stores-subgraph:
+    image: ghcr.io/${IMAGE_REPO_OWNER:?Set IMAGE_REPO_OWNER to your lowercase GitHub owner}/jumbo-stores-subgraph:${IMAGE_TAG:-production}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      HOST: "0.0.0.0"
+      ENABLE_GRAPHIQL: "false"
+      CORS_ORIGIN: "false"
+    # Intentionally no host port mapping: subgraph stays private on the internal network.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:4000/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 5
+
+  web:
+    image: ghcr.io/${IMAGE_REPO_OWNER:?Set IMAGE_REPO_OWNER to your lowercase GitHub owner}/jumbo-web:${IMAGE_TAG:-production}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${WEB_HOST_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      NUXT_GRAPHQL_ENDPOINT: "http://stores-subgraph:4000/graphql"
+    depends_on:
+      stores-subgraph:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3000/api/ready || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 15s
+      retries: 5

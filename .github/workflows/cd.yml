@@ -1,0 +1,252 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Existing GHCR tag to deploy or roll back to (e.g. sha-7d6d851). Leave empty to build & publish main.'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+jobs:
+  resolve-release:
+    name: Resolve Release Target
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    outputs:
+      mode: ${{ steps.resolve.outputs.mode }}
+      git_sha: ${{ steps.resolve.outputs.git_sha }}
+      short_sha: ${{ steps.resolve.outputs.short_sha }}
+      image_tag: ${{ steps.resolve.outputs.image_tag }}
+      repo_owner: ${{ steps.resolve.outputs.repo_owner }}
+      build_date: ${{ steps.resolve.outputs.build_date }}
+    steps:
+      - name: Compute release coordinates
+        id: resolve
+        env:
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          GITHUB_SHA_FALLBACK: ${{ github.sha }}
+          REPO_OWNER_RAW: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          REPO_OWNER="$(printf '%s' "$REPO_OWNER_RAW" | tr '[:upper:]' '[:lower:]')"
+          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "repo_owner=$REPO_OWNER" >> "$GITHUB_OUTPUT"
+          echo "build_date=$BUILD_DATE" >> "$GITHUB_OUTPUT"
+
+          if [ -n "$INPUT_IMAGE_TAG" ]; then
+            if ! printf '%s' "$INPUT_IMAGE_TAG" | grep -Eq '^[a-zA-Z0-9._-]+$'; then
+              echo "Invalid image_tag format: $INPUT_IMAGE_TAG" >&2
+              exit 1
+            fi
+            EXPECTED_REV="${INPUT_IMAGE_TAG#sha-}"
+            echo "mode=rollback" >> "$GITHUB_OUTPUT"
+            echo "git_sha=$GITHUB_SHA_FALLBACK" >> "$GITHUB_OUTPUT"
+            echo "short_sha=$EXPECTED_REV" >> "$GITHUB_OUTPUT"
+            echo "image_tag=$INPUT_IMAGE_TAG" >> "$GITHUB_OUTPUT"
+          else
+            TARGET_SHA="${WORKFLOW_RUN_SHA:-$GITHUB_SHA_FALLBACK}"
+            SHORT_SHA="${TARGET_SHA:0:7}"
+            echo "mode=publish" >> "$GITHUB_OUTPUT"
+            echo "git_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+            echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+            echo "image_tag=sha-$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish-images:
+    name: Build & Publish Immutable GHCR Images (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    needs: [resolve-release]
+    if: needs.resolve-release.outputs.mode == 'publish'
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: stores-subgraph
+            dockerfile: apps/stores-subgraph/Dockerfile
+            image_name: jumbo-stores-subgraph
+          - name: web
+            dockerfile: apps/web/Dockerfile
+            image_name: jumbo-web
+    steps:
+      - name: Checkout verified commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve-release.outputs.git_sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract OCI metadata and tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ needs.resolve-release.outputs.repo_owner }}/${{ matrix.image_name }}
+          tags: |
+            type=raw,value=${{ needs.resolve-release.outputs.image_tag }}
+            type=raw,value=main
+
+      - name: Build and push image
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=1.0.0
+            BUILD_SHA=${{ needs.resolve-release.outputs.short_sha }}
+            BUILD_DATE=${{ needs.resolve-release.outputs.build_date }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Generate build provenance attestation (public repositories)
+        if: github.event.repository.private == false
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/${{ needs.resolve-release.outputs.repo_owner }}/${{ matrix.image_name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  deploy-production:
+    name: Promote, Deploy & Verify Production
+    runs-on: ubuntu-latest
+    needs: [resolve-release, publish-images]
+    if: >-
+      always() &&
+      needs.resolve-release.result == 'success' &&
+      (needs.publish-images.result == 'success' || needs.publish-images.result == 'skipped')
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 15
+    steps:
+      - name: Checkout smoke test script
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve-release.outputs.git_sha }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote immutable image manifests to production tag (no rebuild)
+        env:
+          REPO_OWNER: ${{ needs.resolve-release.outputs.repo_owner }}
+          IMAGE_TAG: ${{ needs.resolve-release.outputs.image_tag }}
+        run: |
+          set -euo pipefail
+          for IMAGE in jumbo-stores-subgraph jumbo-web; do
+            SOURCE="ghcr.io/$REPO_OWNER/$IMAGE:$IMAGE_TAG"
+            TARGET="ghcr.io/$REPO_OWNER/$IMAGE:production"
+            echo "Promoting $SOURCE -> $TARGET"
+            docker buildx imagetools create --tag "$TARGET" "$SOURCE"
+          done
+
+      - name: Trigger ordered production deployment (if configured)
+        id: deploy
+        env:
+          DEPLOY_HOOK_SUBGRAPH: ${{ secrets.DEPLOY_HOOK_SUBGRAPH }}
+          DEPLOY_HOOK_WEB: ${{ secrets.DEPLOY_HOOK_WEB }}
+          IMAGE_TAG: ${{ needs.resolve-release.outputs.image_tag }}
+          MODE: ${{ needs.resolve-release.outputs.mode }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_HOOK_SUBGRAPH" ] && [ -z "$DEPLOY_HOOK_WEB" ]; then
+            echo "deployed=false" >> "$GITHUB_OUTPUT"
+            echo "No external deploy hooks configured; skipping external provider trigger."
+            exit 0
+          fi
+
+          if [ -n "$DEPLOY_HOOK_SUBGRAPH" ]; then
+            echo "Triggering stores-subgraph deployment ($MODE, tag=$IMAGE_TAG)..."
+            curl --fail --silent --show-error --max-time 30 -X POST "$DEPLOY_HOOK_SUBGRAPH"
+          fi
+
+          if [ -n "$DEPLOY_HOOK_WEB" ]; then
+            echo "Triggering web deployment ($MODE, tag=$IMAGE_TAG)..."
+            curl --fail --silent --show-error --max-time 30 -X POST "$DEPLOY_HOOK_WEB"
+          fi
+
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run post-deployment smoke verification
+        if: steps.deploy.outputs.deployed == 'true' && vars.PRODUCTION_URL != ''
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          EXPECTED_REV: ${{ needs.resolve-release.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          node scripts/smoke-test.mjs \
+            --web-url "$PRODUCTION_URL" \
+            --expected-revision "$EXPECTED_REV" \
+            --timeout 180000
+
+      - name: Publish delivery summary
+        env:
+          REPO_OWNER: ${{ needs.resolve-release.outputs.repo_owner }}
+          IMAGE_TAG: ${{ needs.resolve-release.outputs.image_tag }}
+          MODE: ${{ needs.resolve-release.outputs.mode }}
+          DEPLOYED: ${{ steps.deploy.outputs.deployed }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          {
+            echo "## Delivery Summary"
+            echo ""
+            echo "- **Mode:** \`$MODE\`"
+            echo "- **Immutable Image Tag:** \`$IMAGE_TAG\`"
+            echo "- **Subgraph Image:** \`ghcr.io/$REPO_OWNER/jumbo-stores-subgraph:$IMAGE_TAG\`"
+            echo "- **Web Image:** \`ghcr.io/$REPO_OWNER/jumbo-web:$IMAGE_TAG\`"
+            if [ "$DEPLOYED" = "true" ]; then
+              echo "- **External Deployment:** Triggered and verified${PRODUCTION_URL:+ ($PRODUCTION_URL)}"
+            else
+              echo "- **External Deployment:** Not configured (GHCR artifacts ready for promotion)"
+            fi
+            echo ""
+            echo "### Self-Hosted Deploy / Rollback Command"
+            echo '```bash'
+            echo "IMAGE_REPO_OWNER=$REPO_OWNER IMAGE_TAG=$IMAGE_TAG docker compose -f docker-compose.prod.yml pull && \\"
+            echo "IMAGE_REPO_OWNER=$REPO_OWNER IMAGE_TAG=$IMAGE_TAG docker compose -f docker-compose.prod.yml up -d"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

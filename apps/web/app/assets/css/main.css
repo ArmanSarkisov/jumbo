@@ -1,0 +1,179 @@
+@import "tailwindcss";
+
+@theme {
+  --color-jumbo-yellow: #fdc513;
+  --color-jumbo-yellow-hover: #eab308;
+  --color-jumbo-yellow-soft: #fef8e1;
+  --color-jumbo-ink: #1a1a1a;
+  --color-jumbo-charcoal: #2c2c2c;
+  --color-jumbo-muted: #525252;
+  --color-jumbo-surface: #f5f5f5;
+  --color-jumbo-border: #e5e5e5;
+  --color-jumbo-open: #146c2e;
+  --color-jumbo-open-bg: #e8f5ec;
+  --color-jumbo-closed: #991b1b;
+  --color-jumbo-closed-bg: #fef2f2;
+  --font-sans: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-jumbo-surface);
+    color: var(--color-jumbo-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+
+  :where(a:any-link, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--color-jumbo-ink);
+    outline-offset: 2px;
+  }
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+dialog.jumbo-dialog {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: min(760px, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  width: 100%;
+  overflow: visible;
+}
+
+dialog.jumbo-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.jumbo-dialog::backdrop {
+  background-color: rgb(26 26 26 / 58%);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.marker-cluster-small,
+.marker-cluster-medium,
+.marker-cluster-large {
+  background-color: rgb(253 197 19 / 45%) !important;
+}
+
+.marker-cluster-small div,
+.marker-cluster-medium div,
+.marker-cluster-large div {
+  background-color: #fdc513 !important;
+  color: #1a1a1a !important;
+  font-weight: 700 !important;
+  font-size: 13px !important;
+  border: 2px solid #1a1a1a;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 12px !important;
+  box-shadow: 0 10px 25px rgb(0 0 0 / 16%) !important;
+}
+
+.leaflet-popup-content {
+  margin: 12px 14px !important;
+  font-family: var(--font-sans) !important;
+}
+
+.jumbo-map-popup {
+  min-width: 210px;
+  max-width: 260px;
+}
+
+.leaflet-popup-content .jumbo-map-popup__title {
+  margin: 0 0 4px;
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--color-jumbo-ink);
+  line-height: 1.3;
+}
+
+.leaflet-popup-content .jumbo-map-popup__address {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--color-jumbo-muted);
+  line-height: 1.4;
+}
+
+.jumbo-map-popup__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.jumbo-map-popup__badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.jumbo-map-popup__badge--open {
+  background-color: var(--color-jumbo-open-bg);
+  color: var(--color-jumbo-open);
+}
+
+.jumbo-map-popup__badge--closed {
+  background-color: var(--color-jumbo-closed-bg);
+  color: var(--color-jumbo-closed);
+}
+
+.jumbo-map-popup__badge--unknown {
+  background-color: var(--color-jumbo-surface);
+  color: var(--color-jumbo-muted);
+}
+
+.jumbo-map-popup__detail {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-jumbo-muted);
+}
+
+.jumbo-map-popup__cta {
+  width: 100%;
+  cursor: pointer;
+  border: none;
+  border-radius: 8px;
+  background-color: var(--color-jumbo-yellow);
+  color: var(--color-jumbo-ink);
+  font-weight: 700;
+  font-size: 12px;
+  padding: 7px 10px;
+}
+
+.jumbo-map-popup__cta:hover {
+  background-color: var(--color-jumbo-yellow-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

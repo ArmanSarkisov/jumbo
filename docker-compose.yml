@@ -1,0 +1,51 @@
+services:
+  stores-subgraph:
+    build:
+      context: .
+      dockerfile: apps/stores-subgraph/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        BUILD_SHA: ${BUILD_SHA:-local}
+    init: true
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:${SUBGRAPH_HOST_PORT:-4000}:4000"
+    environment:
+      PORT: "4000"
+      HOST: "0.0.0.0"
+      ENABLE_GRAPHIQL: "${ENABLE_GRAPHIQL:-true}"
+      DISABLE_INTROSPECTION: "${DISABLE_INTROSPECTION:-false}"
+      CORS_ORIGIN: "${CORS_ORIGIN:-*}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:4000/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        BUILD_SHA: ${BUILD_SHA:-local}
+    init: true
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${WEB_HOST_PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      NUXT_GRAPHQL_ENDPOINT: "http://stores-subgraph:4000/graphql"
+    depends_on:
+      stores-subgraph:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3000/api/ready || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

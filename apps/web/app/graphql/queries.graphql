@@ -1,0 +1,190 @@
+fragment StoreOpeningStatusFields on OpeningStatus {
+  isOpen
+  hasOpeningHours
+  todayDay
+  closesAt
+  closesAtInstant
+  nextOpening {
+    relation
+    dayOfWeek
+    opensAt
+    daysAhead
+    instant
+  }
+}
+
+fragment WeeklyOpeningHoursFields on WeeklyOpeningHours {
+  monday {
+    opensAt
+    closesAt
+  }
+  tuesday {
+    opensAt
+    closesAt
+  }
+  wednesday {
+    opensAt
+    closesAt
+  }
+  thursday {
+    opensAt
+    closesAt
+  }
+  friday {
+    opensAt
+    closesAt
+  }
+  saturday {
+    opensAt
+    closesAt
+  }
+  sunday {
+    opensAt
+    closesAt
+  }
+}
+
+fragment StoreSummaryFields on Store {
+  storeId
+  complexNumber
+  name
+  websiteUrl
+  address {
+    street
+    houseNumber
+    postalCode
+    formattedPostalCode
+    city
+    displayCity
+    state
+    countryCode
+    formattedStreet
+    formattedAddress
+  }
+  coordinates {
+    latitude
+    longitude
+    wasNormalized
+  }
+  facilities {
+    locationType
+    parking
+    pickUpType
+    selfScan
+    selfCheckout
+    wifi
+    flowers
+    liquorService
+    pharmacy
+    postOffice
+    photoService
+    dryCleaning
+    kitchen
+    cookingStudio
+  }
+  commerce {
+    inStore {
+      available
+    }
+    homeDelivery {
+      available
+    }
+    collection {
+      available
+    }
+  }
+  openingHours {
+    ...WeeklyOpeningHoursFields
+  }
+  openingStatus {
+    ...StoreOpeningStatusFields
+  }
+}
+
+query GetStores(
+  $filter: StoreFilterInput
+  $page: Int
+  $pageSize: Int
+  $at: String
+) {
+  stores(filter: $filter, page: $page, pageSize: $pageSize, at: $at) {
+    asOf
+    scheduleVersion
+    totalCount
+    page
+    pageSize
+    totalPages
+    hasNextPage
+    hasPreviousPage
+    items {
+      ...StoreSummaryFields
+    }
+  }
+}
+
+query GetStoreFilterFacets($at: String) {
+  storeFilterFacets(at: $at) {
+    asOf
+    scheduleVersion
+    totalStores
+    openNowCount
+    locationTypes {
+      locationType
+      count
+    }
+  }
+}
+
+query GetStoreById($storeId: ID!, $at: String) {
+  store(storeId: $storeId, at: $at) {
+    ...StoreSummaryFields
+  }
+}
+
+query GetStoreSuggestions($query: String!, $limit: Int) {
+  storeSuggestions(query: $query, limit: $limit) {
+    id
+    kind
+    label
+    secondaryLabel
+    storeId
+    city
+    matchCount
+  }
+}
+
+query GetStoreMapPins($filter: StoreFilterInput, $at: String) {
+  storeMapPins(filter: $filter, at: $at) {
+    storeId
+    name
+    displayCity
+    formattedAddress
+    locationType
+    latitude
+    longitude
+    isOpen
+    hasOpeningHours
+    closesAt
+    closesAtInstant
+    nextOpening {
+      relation
+      dayOfWeek
+      opensAt
+      daysAhead
+      instant
+    }
+  }
+}
+
+query GetStoreOpeningIndex {
+  storeOpeningIndex {
+    scheduleVersion
+    serverTime
+    entries {
+      storeId
+      openingHours {
+        ...WeeklyOpeningHoursFields
+      }
+    }
+  }
+}

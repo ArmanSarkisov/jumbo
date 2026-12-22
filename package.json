@@ -1,0 +1,41 @@
+{
+  "name": "jumbo-store-locator",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "build:packages": "pnpm --filter @jumbo/opening-hours build",
+    "dev": "pnpm build:packages && pnpm --parallel --filter @jumbo/stores-subgraph --filter @jumbo/web dev",
+    "dev:subgraph": "pnpm build:packages && pnpm --filter @jumbo/stores-subgraph dev",
+    "dev:web": "pnpm build:packages && pnpm --filter @jumbo/web dev",
+    "build": "pnpm build:packages && pnpm --filter @jumbo/stores-subgraph build && pnpm --filter @jumbo/web build",
+    "codegen": "graphql-codegen --config codegen.ts",
+    "codegen:check": "node scripts/check-codegen.mjs",
+    "typecheck": "pnpm build:packages && pnpm --filter @jumbo/opening-hours typecheck && pnpm --filter @jumbo/stores-subgraph typecheck && pnpm --filter @jumbo/web typecheck",
+    "lint": "eslint .",
+    "test": "pnpm build:packages && pnpm --filter @jumbo/opening-hours test && pnpm --filter @jumbo/stores-subgraph test && pnpm --filter @jumbo/web test:unit",
+    "test:coverage": "pnpm build:packages && pnpm --filter @jumbo/opening-hours test:coverage && pnpm --filter @jumbo/stores-subgraph test:coverage && pnpm --filter @jumbo/web test:unit",
+    "test:e2e": "pnpm --filter @jumbo/web test:e2e",
+    "verify": "pnpm codegen:check && pnpm lint && pnpm typecheck && pnpm test",
+    "smoke": "node scripts/smoke-test.mjs",
+    "docker:up": "docker compose up --build -d",
+    "docker:down": "docker compose down --timeout 15"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@graphql-codegen/cli": "^8.0.0",
+    "@graphql-codegen/client-preset": "^7.0.1",
+    "@graphql-codegen/typescript": "^7.0.2",
+    "@graphql-codegen/typescript-resolvers": "^7.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.0.0",
+    "globals": "^17.15.0",
+    "graphql": "^16.10.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1",
+    "vue-eslint-parser": "^10.1.1"
+  }
+}
